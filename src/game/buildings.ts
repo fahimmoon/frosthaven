@@ -1187,52 +1187,54 @@ export class DormActor {
       this.roofGroup.add(hrvRing);
     }
 
-    // --- 6. MODERN INSULATED STAINLESS FLUE CHIMNEY (ext.chimney Lv.1 -> Lv.3) ---
+    // --- 6. MODERN INSULATED STAINLESS FLUE CHIMNEY (ext.chimney Lv.1 -> Lv.3 — flush on exterior back wall, zero interior intrusion!) ---
+    const chimX = 2.48;
+    const chimZ = -bodyD / 2 - 0.28; // -2.88: cleanly mounted on the exterior back wall behind the fireplace
     if (ext.chimney === 1) {
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 2.25, 10), rIron);
-      pipe.position.set(2.15, 4.1, -1.38);
+      pipe.position.set(chimX, 4.1, -2.18);
       pipe.castShadow = true;
       this.roofGroup.add(pipe);
 
       const pipeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 10), rIron);
-      pipeCap.position.set(2.15, 5.26, -1.38);
+      pipeCap.position.set(chimX, 5.26, -2.18);
       this.roofGroup.add(pipeCap);
-      this.chimneyLocalPos.set(2.15, 5.34, -1.38);
+      this.chimneyLocalPos.set(chimX, 5.34, -2.18);
     } else if (ext.chimney === 2) {
-      const lowerChase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.28, 0.84), m.concrete);
-      lowerChase.position.set(2.22, 1.56, -1.52);
+      const lowerChase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.52, 0.52), m.concrete);
+      lowerChase.position.set(chimX, 1.48, chimZ);
       lowerChase.castShadow = true;
       this.shellGroup.add(lowerChase);
 
-      const upperChase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.4, 0.84), rDarkClad);
-      upperChase.position.set(2.22, 3.85, -1.52);
+      const upperChase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.25, 0.54), rDarkClad);
+      upperChase.position.set(chimX, 3.82, chimZ);
       upperChase.castShadow = true;
       this.roofGroup.add(upperChase);
 
-      const chimCrown = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.16, 0.96), rIron);
-      chimCrown.position.set(2.22, 5.1, -1.52);
+      const chimCrown = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.16, 0.66), rIron);
+      chimCrown.position.set(chimX, 5.0, chimZ);
       this.roofGroup.add(chimCrown);
-      this.chimneyLocalPos.set(2.22, 5.24, -1.52);
+      this.chimneyLocalPos.set(chimX, 5.14, chimZ);
     } else {
-      const lowerChase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.3, 0.9), m.concrete);
-      lowerChase.position.set(2.24, 1.58, -1.52);
+      const lowerChase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.55, 0.56), m.concrete);
+      lowerChase.position.set(chimX, 1.5, chimZ);
       lowerChase.castShadow = true;
       this.shellGroup.add(lowerChase);
 
-      const upperChase = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.25, 0.88), rDarkClad);
-      upperChase.position.set(2.24, 3.78, -1.52);
+      const upperChase = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.15, 0.56), rDarkClad);
+      upperChase.position.set(chimX, 3.76, chimZ);
       upperChase.castShadow = true;
       this.roofGroup.add(upperChase);
 
-      const brassFlue = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.35, 12), rBrass);
-      brassFlue.position.set(2.24, 5.48, -1.52);
+      const brassFlue = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.25, 12), rBrass);
+      brassFlue.position.set(chimX, 5.38, chimZ);
       brassFlue.castShadow = true;
       this.roofGroup.add(brassFlue);
 
-      const stackHood = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 12), rIron);
-      stackHood.position.set(2.24, 6.22, -1.52);
+      const stackHood = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.1, 12), rIron);
+      stackHood.position.set(chimX, 6.08, chimZ);
       this.roofGroup.add(stackHood);
-      this.chimneyLocalPos.set(2.24, 6.3, -1.52);
+      this.chimneyLocalPos.set(chimX, 6.16, chimZ);
     }
 
     const tagDorm = (obj: THREE.Object3D) => {
@@ -1434,17 +1436,27 @@ export class DormActor {
     );
     sunArt.position.set(-0.18, 0.08, 0.03);
     artGroup.add(sunArt);
+    const mtn1Shape = new THREE.Shape();
+    mtn1Shape.moveTo(-0.24, -0.22);
+    mtn1Shape.lineTo(0.08, 0.08);
+    mtn1Shape.lineTo(0.36, -0.22);
+    mtn1Shape.closePath();
     const mtn1 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.24, 0.28, 3),
+      new THREE.ShapeGeometry(mtn1Shape),
       new THREE.MeshStandardMaterial({ color: 0x45657d, roughness: 0.85 })
     );
-    mtn1.position.set(0.12, -0.08, 0.03);
+    mtn1.position.set(0.06, 0, 0.029);
     artGroup.add(mtn1);
+    const mtn2Shape = new THREE.Shape();
+    mtn2Shape.moveTo(-0.34, -0.22);
+    mtn2Shape.lineTo(-0.1, 0.01);
+    mtn2Shape.lineTo(0.14, -0.22);
+    mtn2Shape.closePath();
     const mtn2 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.19, 0.22, 3),
+      new THREE.ShapeGeometry(mtn2Shape),
       new THREE.MeshStandardMaterial({ color: 0xc26e46, roughness: 0.82 })
     );
-    mtn2.position.set(-0.14, -0.11, 0.032);
+    mtn2.position.set(0, 0, 0.031);
     artGroup.add(mtn2);
     // Warm subtle gallery picture light bar above painting
     const picLight = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.08), this.mats.brass);
@@ -1838,7 +1850,8 @@ export class DormActor {
 
   private buildStove(level: InteriorLevel, floorY: number): THREE.Group {
     const g = new THREE.Group();
-    g.position.set(2.58, floorY, -1.78);
+    // Flush against the expanded back wall (z = -2.40), facing straight +Z toward the dining room!
+    g.position.set(2.48, floorY, -2.02);
 
     const emberMat = new THREE.MeshStandardMaterial({
       color: 0xffa842,
@@ -1929,13 +1942,13 @@ export class DormActor {
       mantel.position.set(0, 1.12, -0.04);
       g.add(mantel);
 
-      // Sleek matte-concrete upper chimney hood
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.92, 0.58), this.mats.concrete);
-      hood.position.set(0, 1.62, -0.1);
+      // Sleek recessed matte-concrete upper chimney breast (kept slim so the glowing hearth stays 100% visible!)
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.82, 0.42), this.mats.concrete);
+      hood.position.set(0, 1.56, -0.18);
       g.add(hood);
 
-      const fireBed = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.34), emberMat);
-      fireBed.position.set(0, 0.24, 0.04);
+      const fireBed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.36), emberMat);
+      fireBed.position.set(0, 0.24, 0.06);
       g.add(fireBed);
 
       const flameGold = new THREE.MeshStandardMaterial({
@@ -1944,9 +1957,9 @@ export class DormActor {
         emissiveIntensity: 3.4
       });
       for (const [fx, fz, fh] of [
-        [-0.18, 0.06, 0.32],
-        [0.0, 0.04, 0.44],
-        [0.18, 0.06, 0.3]
+        [-0.2, 0.08, 0.34],
+        [0.0, 0.06, 0.46],
+        [0.2, 0.08, 0.32]
       ] as const) {
         const fl = new THREE.Mesh(new THREE.ConeGeometry(0.085, fh, 6), flameGold);
         fl.position.set(fx, 0.36 + fh * 0.35, fz);
@@ -1956,13 +1969,13 @@ export class DormActor {
 
       // Minimalist brass sculpture & digital clock on mantel
       const clock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.08), this.mats.brass);
-      clock.position.set(0, 1.25, 0.18);
+      clock.position.set(0, 1.25, 0.16);
       g.add(clock);
 
-      // Sleek white designer vertical hydronic fin radiator along back wall
+      // Sleek white designer vertical hydronic fin radiator flush along back wall
       for (let r = 0; r < 5; r++) {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.07), this.mats.plasterWall);
-        fin.position.set(-1.28 + r * 0.12, 0.42, -0.34);
+        fin.position.set(-1.18 + r * 0.12, 0.42, -0.34);
         g.add(fin);
       }
     }
