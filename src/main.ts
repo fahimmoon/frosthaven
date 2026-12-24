@@ -592,7 +592,7 @@ function setBuildMode(
   } else if (mode === 'sawmill') {
     elModeBannerText.textContent = 'Tap a radial plot · Medical Store (28 wood)';
   } else if (mode === 'carpentry') {
-    elModeBannerText.textContent = 'Tap a radial plot · Carpentry (32 wood)';
+    elModeBannerText.textContent = 'Tap a radial plot · City Bank (32 wood)';
   } else if (mode === 'export') {
     elModeBannerText.textContent = 'Tap a radial plot · Export depot (36 wood)';
   } else if (mode === 'hospital') {
@@ -2347,64 +2347,47 @@ function renderInspector(force = false): void {
     const roofStatus = cpActor?.isRoofOpen() ? 'open' : 'auto';
     const assigned = sim.getCarpentryAssignedWorkers(cp.id);
     const maxWorkers = sim.getCarpentryMaxWorkers(cp);
-    const goodsPer = sim.getCarpentryGoodsPerCraft(cp);
-    const fuelPer = sim.getCarpentryFuelPerCraft(cp);
+    const totalAccounts = sim.getTotalBankAccounts();
+    const totalDeposits = sim.getTotalBankDeposits();
     const availableCount = sim.citizenRoster.filter((c) => c.role !== 'carpenter').length;
 
     const upgSig = CARPENTRY_UPGRADE_ORDER.map((k) => cp.upgrades[k]).join('');
     const wSig = assigned.map((w) => `${w.id}:${w.activity}`).join('|');
-    const key = `carpentry-${cp.id}-${carpentryInspectorTab}-${upgSig}-${cp.rawWoodStock}-${cp.craftedGoods}-${cp.firewoodBurned}-${cp.insideCount}-${availableCount}-${roofStatus}-${highlightedCarpentryItem ?? ''}-${wSig}`;
+    const key = `carpentry-${cp.id}-${carpentryInspectorTab}-${upgSig}-${totalAccounts}-${totalDeposits}-${cp.insideCount}-${availableCount}-${roofStatus}-${highlightedCarpentryItem ?? ''}-${wSig}`;
     if (!force && key === lastInspectorKey) return;
     lastInspectorKey = key;
 
-    const cpSize = getFactorySizeSpec(assigned.length, cp.upgrades.bench);
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Carpentry · ${cpSize.label} · 4 machines · +${goodsPer} goods`;
+    elInspKicker.textContent = `City bank · Tier ${cp.tier} · Auto salary deposits`;
     elInspTitle.textContent = cp.name;
 
-    const cpInPct = Math.min(100, Math.round((cp.rawWoodStock / 24) * 100));
-    const cpOutPct = Math.min(100, Math.round((cp.craftedGoods / 12) * 100));
     const statsHtml = `
       <div class="stat-grid">
         <div class="stat-cell">
-          <div class="stat-k">Tables & chairs</div>
-          <div class="stat-v warm">${cp.craftedGoods} crafted</div>
+          <div class="stat-k">Open accounts</div>
+          <div class="stat-v warm">${totalAccounts} / ${sim.citizens}</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Lumber stock</div>
-          <div class="stat-v">${cp.rawWoodStock} wood</div>
+          <div class="stat-k">Total deposits</div>
+          <div class="stat-v">$${totalDeposits}</div>
         </div>
       </div>
       <div class="stat-grid">
         <div class="stat-cell">
-          <div class="stat-k">Furnace firewood</div>
-          <div class="stat-v" style="font-size:15px;">+${cp.firewoodBurned} burned</div>
+          <div class="stat-k">Bank staff</div>
+          <div class="stat-v" style="font-size:15px;">${assigned.length} / ${maxWorkers} bankers</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Inside shop</div>
-          <div class="stat-v" style="font-size:15px;">${cp.insideCount > 0 ? `${cp.insideCount} crafting` : `${assigned.length} assigned`}</div>
+          <div class="stat-k">Account perks</div>
+          <div class="stat-v" style="font-size:14px;">Auto-open on job</div>
         </div>
-      </div>
-      <div class="room-progress" style="margin-top:8px;">
-        <div class="progress-head">
-          <span>Input lumber rack</span>
-          <span>${cp.rawWoodStock} wood</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill" style="width:${cpInPct}%;"></div></div>
-      </div>
-      <div class="room-progress" style="margin-top:6px;">
-        <div class="progress-head">
-          <span>Showroom ready for export</span>
-          <span>${cp.craftedGoods} pieces</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill" style="width:${cpOutPct}%;"></div></div>
       </div>
     `;
 
     const camBtnsHtml = `
       <div class="insp-btn-row">
         <button class="action-btn secondary" id="insp-cp-zoom">
-          <span>Zoom inside shop</span>
+          <span>Zoom inside bank</span>
           <span>Auto roof</span>
         </button>
         <button class="action-btn secondary" id="insp-cp-peek" style="width:auto;">
@@ -2415,7 +2398,7 @@ function renderInspector(force = false): void {
 
     const tabsHtml = `
       <div class="insp-tabs" style="grid-template-columns:1fr 1fr;">
-        <button class="insp-tab-btn ${carpentryInspectorTab === 'workers' ? 'active' : ''}" data-cptab="workers">Carpenters (${assigned.length}/${maxWorkers})</button>
+        <button class="insp-tab-btn ${carpentryInspectorTab === 'workers' ? 'active' : ''}" data-cptab="workers">Bankers (${assigned.length}/${maxWorkers})</button>
         <button class="insp-tab-btn ${carpentryInspectorTab === 'upgrades' ? 'active' : ''}" data-cptab="upgrades">Upgrades (T${cp.tier})</button>
       </div>
     `;
@@ -2425,7 +2408,7 @@ function renderInspector(force = false): void {
       const assignBar = `
         <div class="worker-assign-bar">
           <div>
-            <div class="interior-item-label">Assigned carpenters</div>
+            <div class="interior-item-label">Assigned bankers</div>
             <div class="resident-meta">${assigned.length} of ${maxWorkers} slots · ${availableCount} free citizens</div>
           </div>
           <div class="worker-assign-btns">
@@ -2434,17 +2417,17 @@ function renderInspector(force = false): void {
           </div>
         </div>
       `;
-      const rows = assigned
+      const acctRows = sim.citizenRoster
+        .filter((c) => c.bankAccountNumber)
         .map(
           (w) => `
           <button class="resident-row" data-pick-citizen="${w.id}">
             <div>
-              <div class="resident-name">${w.name}</div>
-              <div class="resident-meta">${w.activity}</div>
+              <div class="resident-name">${w.name} <span class="rec-badge" style="margin-left:4px;">${w.bankAccountNumber}</span></div>
+              <div class="resident-meta">Cash $${Math.round(w.money)} · Bank $${Math.round(w.bankBalance)}</div>
             </div>
             <div class="resident-status">
-              <div>Fed ${Math.round(w.hunger)}%</div>
-              <div>Warmth ${Math.round(w.warmth)}%</div>
+              <div>${w.role.replace(/_/g, ' ')}</div>
             </div>
           </button>
         `
@@ -2452,8 +2435,8 @@ function renderInspector(force = false): void {
         .join('');
       tabBody = `
         ${assignBar}
-        <p class="insp-desc">4 working machines (planer sawbench, wood lathe, mortise drill press & hydraulic clamp press) craft tables & chairs from Sawmill lumber and burn firewood in the Furnace. Assign Export Packers at an Export Depot to box & ship finished furniture for gold.</p>
-        <div class="interior-list">${rows || '<p class="insp-desc">No carpenters assigned yet. Click + Assign above to run the 4 machines.</p>'}</div>
+        <p class="insp-desc">Every citizen assigned to a job automatically opens a numbered City Bank account (FH-10XX) with direct occupation salary deposits ($50–$140/day). Citizens spend earnings on Burger King meals, Market groceries, and Medical Store prescriptions!</p>
+        <div class="interior-list">${acctRows || '<p class="insp-desc">Assign citizens to jobs to automatically open their City Bank accounts.</p>'}</div>
       `;
     } else {
       const cards = CARPENTRY_UPGRADE_ORDER.map((uKey) => {

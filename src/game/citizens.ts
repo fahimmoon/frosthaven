@@ -2219,22 +2219,20 @@ export class CitizenManager {
         continue;
       }
 
-      // --- 2f. CARPENTERS VISIBLY CRAFTING TABLES, CHAIRS & FIREWOOD INSIDE CARPENTRY WORKSHOP ---
+      // --- 2f. CITY BANK STAFF OPERATING TELLER WINDOWS, ACCOUNT DESKS & GOLD VAULT ---
       if (c.state === 'crafting_indoor' && assignedCarpentry) {
         const cpSlotIdx = assignedCarpentry.insideCount;
         assignedCarpentry.insideCount += 1;
         rec.isInside = true;
         rec.isSleeping = false;
-        const machineLabels = [
-          'Running joiner planer & table saw',
-          'Turning chair legs on wood lathe',
-          'Boring joints at drill press',
-          'Clamping frame at assembly press'
+        const bankLabels = [
+          'Serving customers at Teller Window 1',
+          'Processing deposits at Teller Window 2',
+          'Opening new citizen bank accounts',
+          'Auditing gold bullion in Steel Vault'
         ];
-        rec.activity =
-          assignedCarpentry.rawWoodStock >= 3
-            ? machineLabels[cpSlotIdx % machineLabels.length]
-            : 'Waiting for sawmill lumber';
+        const rotIdx = (cpSlotIdx + Math.floor(elapsed / 8.0)) % bankLabels.length;
+        rec.activity = bankLabels[rotIdx];
 
         const roofOpen = assignedCarpentryActor ? assignedCarpentryActor.isRoofOpen() : false;
         c.mesh.visible = roofOpen;
@@ -2246,6 +2244,7 @@ export class CitizenManager {
         c.cleaverMesh.visible = false;
         c.ladleMesh.visible = false;
         c.axeMesh.visible = false;
+        c.malletMesh.visible = false;
         c.tuckedQuilt.visible = false;
         c.sleepSprite.visible = false;
         c.lanternMesh.visible = false;
@@ -2253,41 +2252,22 @@ export class CitizenManager {
         let arrived = true;
         if (assignedCarpentryActor) {
           const assignedN = carpentryAssignedCounts.get(assignedCarpentry.id) ?? 1;
-          const slot = getCarpentryWorkSlot(cpSlotIdx, assignedN, assignedCarpentry.upgrades.bench);
+          const slot = getCarpentryWorkSlot(rotIdx, assignedN, assignedCarpentry.upgrades.bench);
           arrived = this.advanceIndoorWalk(c, slot.x, slot.z, slot.rotY, assignedCarpentryActor.group, dt);
         }
-        c.malletMesh.visible = arrived;
 
         if (arrived) {
           c.bodyGroup.rotation.set(0, 0, 0);
           c.bodyGroup.position.set(0, 0, 0);
-          const tap = Math.sin(elapsed * 9.2 + c.id);
-          c.rightArm.rotation.x = 0.88 + tap * 0.5;
-          c.leftArm.rotation.x = 0.72;
-          c.malletMesh.rotation.x = 0.85 + tap * 0.55;
+          const tap = Math.sin(elapsed * 4.8 + c.id);
+          c.rightArm.rotation.x = 0.72 + tap * 0.22;
+          c.leftArm.rotation.x = 0.68 - tap * 0.14;
           c.waitTimer -= dt;
         }
 
         if (arrived && c.waitTimer <= 0) {
-          const speedMult = getCarpentrySpeedMult(assignedCarpentry);
-          if (assignedCarpentry.rawWoodStock >= 3) {
-            onCarpentryCraft(assignedCarpentry.id);
-            c.waitTimer = Math.max(2.8, 5.4 / speedMult);
-          } else {
-            const bestMill = this.findBestWoodSawmill(sawmills);
-            if (bestMill) {
-              const cpDoor = this.getBuildingDoorWorldPos(assignedCarpentry);
-              c.x = cpDoor.x;
-              c.z = cpDoor.z;
-              c.malletMesh.visible = false;
-              c.targetSawmillId = bestMill.id;
-              const smDoor = this.getBuildingDoorWorldPos(bestMill);
-              this.setPathTo(c, smDoor.x, smDoor.z);
-              c.state = 'to_sawmill_collect_wood';
-              continue;
-            }
-            c.waitTimer = 2.0;
-          }
+          onCarpentryCraft(assignedCarpentry.id);
+          c.waitTimer = 6.0;
         }
         continue;
       }

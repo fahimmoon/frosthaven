@@ -63,6 +63,7 @@ import {
   INTERIOR_ITEMS,
   InteriorItemKey,
   InteriorLevel,
+  OCCUPATION_SALARIES,
   PRISON_UPGRADE_ORDER,
   PRISON_UPGRADES,
   PrisonData,
@@ -143,11 +144,11 @@ const SAWMILL_NAMES = [
 ];
 
 const CARPENTRY_NAMES = [
-  'Oakjoiner Carpentry',
-  'Hearthcraft Woodshop',
-  'Northern Cabinetworks',
-  'Timberwright Joinery',
-  'Artisan Furniture Hall'
+  'First City Bank',
+  'Nordic Reserve Bank',
+  'Frosthaven Trust Bank',
+  'Central Savings Bank',
+  'Apex Metro Bank'
 ];
 
 const COOKHOUSE_NAMES = [
@@ -1112,6 +1113,7 @@ export class SettlementSimulation {
 
     ch.cookedMeals -= 1;
     ch.totalMealsServed += 1;
+    this.chargeCitizen(citizen, 12); // Citizen pays $12 from wallet/bank account for Burger King meal!
     const quality = this.getCookhouseMealQuality(ch);
     citizen.hunger = Math.min(100, citizen.hunger + quality);
     citizen.warmth = Math.min(100, citizen.warmth + 16);
@@ -3608,6 +3610,9 @@ export class SettlementSimulation {
         dormId: this.dorms[0]?.id ?? 'dorm-1',
         workplaceId: null,
         slotIndex: 0,
+        money: 45,
+        bankBalance: 0,
+        bankAccountNumber: null,
         warmth: 86,
         hunger: 82,
         energy: 88,
@@ -3637,11 +3642,75 @@ export class SettlementSimulation {
     this.syncCitizenRoster();
   }
 
+  /**
+   * Opens a numbered City Bank account automatically when a citizen is assigned a job
+   * (and a City Bank has been established).
+   */
+  ensureBankAccountForCitizen(c: CitizenRecord): boolean {
+    if (this.carpentries.length === 0 || c.bankAccountNumber || !c.workplaceId) return false;
+    c.bankAccountNumber = `FH-${1000 + c.id}`;
+    c.bankBalance += 25;
+    this.carpentries[0].craftedGoods += 1; // Visual gold bar & account counter in City Bank
+    return true;
+  }
+
+  getTotalBankAccounts(): number {
+    return this.citizenRoster.filter((c) => c.bankAccountNumber !== null).length;
+  }
+
+  getTotalBankDeposits(): number {
+    return Math.round(this.citizenRoster.reduce((sum, c) => sum + c.bankBalance, 0));
+  }
+
+  chargeCitizen(c: CitizenRecord, amount: number): boolean {
+    if (c.money + c.bankBalance < amount) return false;
+    const fromWallet = Math.min(c.money, amount);
+    c.money -= fromWallet;
+    const rem = amount - fromWallet;
+    if (rem > 0) c.bankBalance = Math.max(0, c.bankBalance - rem);
+    this.gold += Math.round(amount * 0.25); // City sales tax revenue
+    return true;
+  }
+
+  purchaseMedicineForCitizen(citizenId: number): boolean {
+    const c = this.citizenRoster.find((x) => x.id === citizenId);
+    const store = this.sawmills.find((s) => s.storedWood > 0);
+    if (!c || !store) return false;
+    if (!this.chargeCitizen(c, 18)) return false;
+    store.storedWood = Math.max(0, store.storedWood - 1);
+    c.health = Math.min(100, c.health + 28);
+    if (c.health >= 72) c.healthState = 'healthy';
+    return true;
+  }
+
   private updateCitizenNeeds(dt: number): void {
     const ambient = this.getAmbientTemp();
     const dormMap = new Map(this.dorms.map((d) => [d.id, d]));
 
     for (const c of this.citizenRoster) {
+      // Automatically open a City Bank account whenever a citizen holds a workplace job & a Bank exists!
+      if (this.carpentries.length > 0 && c.workplaceId && !c.bankAccountNumber) {
+        this.ensureBankAccountForCitizen(c);
+      }
+
+      // Earn occupation-based salary continuously while awake & on duty (deposited into Bank Account if open!)
+      if (!c.isSleeping) {
+        const dailyWage = OCCUPATION_SALARIES[c.role] ?? 50;
+        const wageTick = (dailyWage / 180) * dt;
+        if (c.bankAccountNumber) {
+          c.bankBalance += wageTick;
+        } else {
+          c.money += wageTick;
+        }
+      }
+
+      // Sick citizens can automatically buy medicine from the Medical Store to speed up healing!
+      if (c.healthState === 'sick' && this.sawmills.some((s) => s.storedWood > 0) && c.health < 65) {
+        if (Math.random() < dt * 0.12) {
+          this.purchaseMedicineForCitizen(c.id);
+        }
+      }
+
       const dorm = dormMap.get(c.dormId);
 
       if (c.isInside) {

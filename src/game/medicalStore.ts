@@ -568,50 +568,91 @@ export class SawmillActor {
     this.stationGroups.sawbench = rxG;
 
     // =========================================================================
-    // ZONE 2: RETAIL MEDICINE GONDOLAS, VACCINE COOLER & HEALTH KIOSK (Front & Center)
+    // ZONE 2: BRIGHT ILLUMINATED RETAIL MEDICINE GONDOLAS, GLASS VACCINE COOLER & LOUNGE (Front & Center)
     // =========================================================================
     const retailG = new THREE.Group();
-    for (const gx of [-1.45, -0.15]) {
-      const gond = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.18, 1.38), deskWhiteMat);
-      gond.position.set(gx, floorY + 0.59, 1.45);
+    const oakMat = m.timber;
+    // Crisp light-oak & emerald floor accent mat along the central customer shopping aisle
+    const aisleRug = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.014, 0.76),
+      new THREE.MeshStandardMaterial({ color: 0xd6ece4, roughness: 0.78 })
+    );
+    aisleRug.position.set(-0.65, floorY + 0.01, 0.78);
+    retailG.add(aisleRug);
+
+    // 2 Sleek Multi-Tier White & Oak Medicine Gondolas with glass top trim & colorful bottles!
+    for (const gx of [-1.55, -0.25]) {
+      const gond = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.12, 1.36), deskWhiteMat);
+      gond.position.set(gx, floorY + 0.56, 1.62);
       gond.castShadow = true;
       retailG.add(gond);
-      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 1.42), this.emeraldMat);
-      topBar.position.set(gx, floorY + 1.2, 1.45);
-      retailG.add(topBar);
-      for (let r = 0; r < 4; r++) {
-        const prod = new THREE.Mesh(
-          new THREE.BoxGeometry(0.62, 0.14, 0.22),
-          pillMats[(r + (gx > -1 ? 2 : 0)) % pillMats.length]
-        );
-        prod.position.set(gx, floorY + 0.88, 0.96 + r * 0.32);
-        retailG.add(prod);
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 1.4), oakMat);
+      topTrim.position.set(gx, floorY + 1.14, 1.62);
+      retailG.add(topTrim);
+      const emeraldStrip = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.035, 1.38), this.emeraldMat);
+      emeraldStrip.position.set(gx, floorY + 0.14, 1.62);
+      retailG.add(emeraldStrip);
+      // Two tiers of colorful OTC medicine boxes & vitamin bottles on BOTH sides of each gondola!
+      for (const ty of [0.54, 0.88]) {
+        for (let r = 0; r < 4; r++) {
+          const prod = new THREE.Mesh(
+            new THREE.BoxGeometry(0.6, 0.14, 0.22),
+            pillMats[(r + Math.round(ty * 4) + (gx > -1 ? 2 : 0)) % pillMats.length]
+          );
+          prod.position.set(gx, floorY + ty, 1.12 + r * 0.33);
+          retailG.add(prod);
+        }
       }
     }
 
-    // Glass-Door Refrigerated Vaccine & Insulin Display Cooler (Front-Left Wall)
-    const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.72, 1.15), darkMat);
-    cooler.position.set(-3.12, floorY + 0.86, 1.45);
+    // Crisp White-Framed Illuminated Glass Double-Door Vaccine & Insulin Cooler (Front-Left Wall!)
+    const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.72, 1.24), deskWhiteMat);
+    cooler.position.set(-3.12, floorY + 0.86, 1.52);
     retailG.add(cooler);
-    const coolerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.48, 0.98), glassMat);
-    coolerGlass.position.set(-2.84, floorY + 0.88, 1.45);
+    const coolerInterior = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 1.52, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0xcff5ff, emissive: 0x3ec8e8, emissiveIntensity: 0.45 })
+    );
+    coolerInterior.position.set(-3.04, floorY + 0.86, 1.52);
+    retailG.add(coolerInterior);
+    const coolerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.5, 1.08), glassMat);
+    coolerGlass.position.set(-2.83, floorY + 0.86, 1.52);
     retailG.add(coolerGlass);
-    for (const sy of [0.58, 0.98, 1.36]) {
-      const shelfGlow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.92), this.cyanLedMat);
-      shelfGlow.position.set(-3.06, floorY + sy, 1.45);
+    const coolerDivider = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.52, 0.05), this.chromeMat);
+    coolerDivider.position.set(-2.82, floorY + 0.86, 1.52);
+    retailG.add(coolerDivider);
+    for (const sy of [0.56, 0.96, 1.34]) {
+      const shelfGlow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.035, 1.02), this.cyanLedMat);
+      shelfGlow.position.set(-3.02, floorY + sy, 1.52);
       retailG.add(shelfGlow);
     }
 
-    // Self-Check Blood Pressure & Health Kiosk + Waiting Bench (Front-Right)
+    // Self-Check Blood Pressure & Health Kiosk + Cushioned Oak-and-Emerald Waiting Sofa + Indoor Plant!
     const kiosk = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.42, 0.46), deskWhiteMat);
-    kiosk.position.set(2.96, floorY + 0.71, 1.78);
+    kiosk.position.set(2.96, floorY + 0.71, 1.88);
     retailG.add(kiosk);
     const kScreen = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.34), this.cyanLedMat);
-    kScreen.position.set(2.74, floorY + 1.02, 1.78);
+    kScreen.position.set(2.74, floorY + 1.02, 1.88);
     retailG.add(kScreen);
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.42, 0.42), this.emeraldMat);
-    bench.position.set(2.35, floorY + 0.21, 0.86);
-    retailG.add(bench);
+    const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.24, 0.46), oakMat);
+    sofaBase.position.set(2.35, floorY + 0.12, 0.82);
+    retailG.add(sofaBase);
+    const sofaCush = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.14, 0.42), this.emeraldMat);
+    sofaCush.position.set(2.35, floorY + 0.3, 0.82);
+    retailG.add(sofaCush);
+    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.34, 0.1), this.emeraldMat);
+    sofaBack.position.set(2.35, floorY + 0.48, 0.62);
+    retailG.add(sofaBack);
+    // Decorative indoor Nordic plant beside waiting sofa
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.26, 8), deskWhiteMat);
+    pot.position.set(3.15, floorY + 0.13, 0.82);
+    retailG.add(pot);
+    const foliage = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.22, 0),
+      new THREE.MeshStandardMaterial({ color: 0x2e7d52, roughness: 0.8 })
+    );
+    foliage.position.set(3.15, floorY + 0.42, 0.82);
+    retailG.add(foliage);
 
     this.tagStation(retailG, 'splitter');
     this.interiorGroup.add(retailG);

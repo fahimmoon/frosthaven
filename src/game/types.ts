@@ -24,6 +24,22 @@ export type CitizenRole =
   | 'jailer'
   | 'farmer';
 
+export const OCCUPATION_SALARIES: Record<CitizenRole, number> = {
+  doctor: 140,
+  carpenter: 120, // City Banker
+  soldier: 115, // Police Officer
+  sawyer: 105, // Medical Store Pharmacist
+  jailer: 95,
+  exporter: 90,
+  coal_refiner: 88,
+  coal_factory_worker: 85,
+  farmer: 80,
+  cook: 75, // Burger King Crew
+  hunter: 70, // Market Shop Staff
+  coal_miner: 50,
+  timber_cutter: 50
+};
+
 export type CitizenHealthState = 'healthy' | 'chilled' | 'sick';
 
 export type ArmyDuty = 'patrol' | 'guard' | 'garrison';
@@ -33,10 +49,13 @@ export interface CitizenRecord {
   name: string;
   role: CitizenRole;
   dormId: string;
-  workplaceId: string | null; // Hunter Lodge or Burger King id
+  workplaceId: string | null; // Workplace id
   slotIndex: number;
   armyDuty?: ArmyDuty; // Only used when role === 'soldier'
-  workShift?: 'day' | 'night'; // Used for 24/7 Burger King Day & Night shifts
+  workShift?: 'day' | 'night'; // Used for 24/7 Burger King, Hospital ER & Medical Store shifts
+  money: number; // Cash in wallet ($)
+  bankBalance: number; // Savings in City Bank account ($)
+  bankAccountNumber: string | null; // Opened automatically at City Bank when assigned a job (e.g. FH-1001)
   warmth: number; // 0..100
   hunger: number; // 0..100 (100 = full, 0 = starving)
   energy: number; // 0..100
