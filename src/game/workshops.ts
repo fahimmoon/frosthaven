@@ -80,18 +80,19 @@ function createYardLamp(
   lx: number,
   lz: number,
   mats: BuildingMaterials,
-  windowMat: THREE.Material
+  _windowMat: THREE.Material
 ): THREE.Group {
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 2.5, 6), mats.iron);
-  pole.position.y = 1.25;
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.45, 0.11), mats.iron);
+  pole.position.y = 1.225;
+  pole.castShadow = true;
   g.add(pole);
-  const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), windowMat);
-  bulb.position.y = 2.58;
-  g.add(bulb);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 6), mats.brass);
-  cap.position.y = 2.75;
-  g.add(cap);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.14), mats.iron);
+  arm.position.set(0.16, 2.44, 0);
+  g.add(arm);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.1), mats.ledWarm);
+  led.position.set(0.18, 2.39, 0);
+  g.add(led);
   g.position.set(lx, 0, lz);
   return g;
 }
@@ -188,7 +189,7 @@ function buildExpandableFactoryShell(opts: {
     idVal
   } = opts;
 
-  const bodyH = 2.08 + (stage - 1) * 0.1;
+  const bodyH = 2.2 + (stage - 1) * 0.1;
   const wallT = 0.2;
   const floorY = 0.46;
   const wallY = floorY + bodyH / 2;
@@ -196,142 +197,186 @@ function buildExpandableFactoryShell(opts: {
   const halfD = bodyD / 2;
   const doorX = 0.25;
 
-  const rTimber = cloneRoofMat(timberMat);
-  const rRoof = cloneRoofMat(roofMat);
+  const rRoof = cloneRoofMat(m.roofSlate);
+  const rDarkClad = cloneRoofMat(m.darkCladding);
   const rSnow = cloneRoofMat(m.snowRoof);
   const rIron = cloneRoofMat(m.iron);
   const rBrass = cloneRoofMat(m.brass);
-  const rStone = cloneRoofMat(m.stone);
+  const rSolar = cloneRoofMat(m.solarPanel);
+  const rWindow = cloneRoofMat(windowMat);
+  const rLedWarm = cloneRoofMat(m.ledWarm);
+  void roofMat;
 
+  const safetyYellowMat = new THREE.MeshStandardMaterial({ color: 0xe5ad32, roughness: 0.55 });
+  const epoxyFloorMat = new THREE.MeshStandardMaterial({ color: 0x3b444e, roughness: 0.42, metalness: 0.18 });
+
+  // Architectural concrete foundation slab
   const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(bodyW + 0.28, floorY, bodyD + 0.28),
-    m.stone
+    new THREE.BoxGeometry(bodyW + 0.3, floorY, bodyD + 0.3),
+    m.concrete
   );
   plinth.position.set(0, floorY / 2, 0);
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   shellGroup.add(plinth);
 
+  // Clean polished industrial epoxy floor
   const floorBoard = new THREE.Mesh(
     new THREE.BoxGeometry(bodyW - wallT * 1.4, 0.05, bodyD - wallT * 1.4),
-    m.interiorFloor
+    epoxyFloorMat
   );
   floorBoard.position.set(0, floorY + 0.025, 0);
   floorBoard.receiveShadow = true;
   shellGroup.add(floorBoard);
 
-  // Subtle steel-plate factory work zone strip on left/center floor
-  const machinePad = new THREE.Mesh(
-    new THREE.BoxGeometry(bodyW * 0.64, 0.018, bodyD - 0.56),
-    m.stone
-  );
-  machinePad.position.set(-bodyW * 0.14, floorY + 0.055, 0);
+  // Machine bay work pad with crisp safety-yellow perimeter border!
+  const padW = bodyW * 0.64;
+  const padD = bodyD - 0.56;
+  const padX = -bodyW * 0.14;
+  const machinePad = new THREE.Mesh(new THREE.BoxGeometry(padW, 0.018, padD), m.concrete);
+  machinePad.position.set(padX, floorY + 0.055, 0);
   machinePad.receiveShadow = true;
   shellGroup.add(machinePad);
 
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), timberMat);
+  for (const sz of [-padD / 2, padD / 2]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(padW, 0.022, 0.055), safetyYellowMat);
+    strip.position.set(padX, floorY + 0.058, sz);
+    shellGroup.add(strip);
+  }
+  const rightStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, padD), safetyYellowMat);
+  rightStripe.position.set(padX + padW / 2, floorY + 0.058, 0);
+  shellGroup.add(rightStripe);
+
+  // Modern CNC / Automation Control Pedestal with glowing cyan SCADA display inside factory!
+  const consoleBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.88, 0.42), m.darkCladding);
+  consoleBase.position.set(halfW - 0.56, floorY + 0.48, -halfD + 0.52);
+  consoleBase.castShadow = true;
+  shellGroup.add(consoleBase);
+  const consoleScreen = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.04), m.ledCyan);
+  consoleScreen.position.set(halfW - 0.56, floorY + 0.96, -halfD + 0.72);
+  consoleScreen.rotation.x = -0.35;
+  shellGroup.add(consoleScreen);
+
+  // Modern architectural composite dark-steel exterior walls + bright interior light-concrete liner
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), m.darkCladding);
   backWall.position.set(0, wallY, -halfD + wallT / 2);
   backWall.castShadow = true;
   shellGroup.add(backWall);
 
-  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), timberMat);
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), m.darkCladding);
   leftWall.position.set(-halfW + wallT / 2, wallY, 0);
   leftWall.castShadow = true;
   shellGroup.add(leftWall);
 
-  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), timberMat);
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), m.darkCladding);
   rightWall.position.set(halfW - wallT / 2, wallY, 0);
   rightWall.castShadow = true;
   shellGroup.add(rightWall);
 
-  const doorOpenW = stage >= 3 ? 1.34 : 1.18;
+  const doorOpenW = stage >= 3 ? 1.42 : 1.24;
   const frontLeftW = Math.max(0.4, halfW + doorX - doorOpenW / 2);
-  const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(frontLeftW, bodyH, wallT), timberMat);
+  const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(frontLeftW, bodyH, wallT), m.darkCladding);
   frontLeft.position.set(-halfW + frontLeftW / 2, wallY, halfD - wallT / 2);
   frontLeft.castShadow = true;
   shellGroup.add(frontLeft);
 
   const frontRightW = Math.max(0.4, halfW - doorX - doorOpenW / 2);
-  const frontRight = new THREE.Mesh(new THREE.BoxGeometry(frontRightW, bodyH, wallT), timberMat);
+  const frontRight = new THREE.Mesh(new THREE.BoxGeometry(frontRightW, bodyH, wallT), m.darkCladding);
   frontRight.position.set(halfW - frontRightW / 2, wallY, halfD - wallT / 2);
   frontRight.castShadow = true;
   shellGroup.add(frontRight);
 
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.08, 0.42, wallT), timberMat);
-  lintel.position.set(doorX, floorY + bodyH - 0.21, halfD - wallT / 2);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.08, 0.44, wallT), m.darkCladding);
+  lintel.position.set(doorX, floorY + bodyH - 0.22, halfD - wallT / 2);
   shellGroup.add(lintel);
 
+  // Warm Nordic architectural timber accent band + concrete lower dado across front facade
+  const frontDadoL = new THREE.Mesh(new THREE.BoxGeometry(frontLeftW - 0.1, 0.62, 0.05), m.concrete);
+  frontDadoL.position.set(-halfW + frontLeftW / 2, floorY + 0.34, halfD + 0.025);
+  shellGroup.add(frontDadoL);
+  const frontDadoR = new THREE.Mesh(new THREE.BoxGeometry(frontRightW - 0.1, 0.62, 0.05), m.concrete);
+  frontDadoR.position.set(halfW - frontRightW / 2, floorY + 0.34, halfD + 0.025);
+  shellGroup.add(frontDadoR);
+
+  // Warm wood accent strip differentiating wood-working factories cleanly
+  const accentStrip = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.2, 0.24, 0.06), timberMat);
+  accentStrip.position.set(0, floorY + bodyH - 0.2, halfD + 0.03);
+  shellGroup.add(accentStrip);
+
+  // Interior overhead LED task light bars along back & side walls
+  const ledBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.65, 0.045, 0.06), m.ledWarm);
+  ledBack.position.set(0, floorY + bodyH - 0.18, -halfD + wallT + 0.05);
+  shellGroup.add(ledBack);
+
+  // Brushed steel structural corner I-columns
   for (const cx of [-halfW, halfW]) {
     for (const cz of [-halfD, halfD]) {
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, bodyH + 0.08, 0.24),
-        exteriorLevel >= 2 || stage >= 3 ? m.iron : m.darkTimber
-      );
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH + 0.06, 0.24), m.iron);
       post.position.set(cx, wallY, cz);
       shellGroup.add(post);
     }
   }
 
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.06, 1.72, 0.24), m.darkTimber);
-  doorFrame.position.set(doorX, floorY + 0.86, halfD - wallT / 2);
+  // Modern industrial roll-up glass-paneled bay door
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.08, 1.78, 0.24), m.iron);
+  doorFrame.position.set(doorX, floorY + 0.89, halfD - wallT / 2);
   shellGroup.add(doorFrame);
-  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW - 0.14, 1.6, 0.12), m.doorWood);
-  doorPanel.position.set(doorX, floorY + 0.84, halfD - wallT / 2 + 0.03);
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW - 0.12, 1.66, 0.12), m.doorWood);
+  doorPanel.position.set(doorX, floorY + 0.86, halfD - wallT / 2 + 0.03);
   shellGroup.add(doorPanel);
+  const doorStrip = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW - 0.28, 0.32, 0.14), windowMat);
+  doorStrip.position.set(doorX, floorY + 1.38, halfD - wallT / 2 + 0.03);
+  shellGroup.add(doorStrip);
 
-  const fWinL = createWorkshopWindow(0.8, 0.74, m.darkTimber, windowMat);
-  fWinL.position.set(-halfW + frontLeftW * 0.5, 1.56, halfD + 0.02);
+  // Wide modern panoramic factory windows
+  const fWinL = createWorkshopWindow(Math.min(1.25, frontLeftW - 0.36), 0.96, m.iron, windowMat);
+  fWinL.position.set(-halfW + frontLeftW * 0.5, 1.56, halfD + 0.03);
   shellGroup.add(fWinL);
-  const fWinR = createWorkshopWindow(0.82, 0.74, m.darkTimber, windowMat);
-  fWinR.position.set(halfW - frontRightW * 0.5, 1.56, halfD + 0.02);
+  const fWinR = createWorkshopWindow(Math.min(1.25, frontRightW - 0.36), 0.96, m.iron, windowMat);
+  fWinR.position.set(halfW - frontRightW * 0.5, 1.56, halfD + 0.03);
   shellGroup.add(fWinR);
-  const rWin = createWorkshopWindow(Math.min(1.65, bodyD * 0.34), 0.78, m.darkTimber, windowMat);
+  const rWin = createWorkshopWindow(Math.min(2.1, bodyD * 0.44), 0.96, m.iron, windowMat);
   rWin.rotation.y = Math.PI / 2;
-  rWin.position.set(halfW + 0.02, 1.58, 0);
+  rWin.position.set(halfW + 0.03, 1.58, 0);
   shellGroup.add(rWin);
 
-  // Strict-bounded Front Porch & Signboard (always <= z +3.65!)
-  const porchDepth = Math.min(1.06, 3.55 - halfD);
-  const porchW = Math.min(bodyW - 0.8, exteriorLevel >= 2 ? 2.9 : 2.5);
-  const porchDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(porchW, 0.32, porchDepth),
-    exteriorLevel >= 3 ? m.stone : m.darkTimber
-  );
+  // Strict-bounded Modern Concrete Loading Dock & Cantilevered Steel Canopy (always <= z +3.65!)
+  const porchDepth = Math.min(1.04, 3.55 - halfD);
+  const porchW = Math.min(bodyW - 0.8, exteriorLevel >= 2 ? 3.0 : 2.55);
+  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(porchW, 0.32, porchDepth), m.concrete);
   porchDeck.position.set(doorX, 0.19, halfD + porchDepth * 0.5);
   shellGroup.add(porchDeck);
-  const step = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.15, 0.34), m.stone);
+  const step = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.15, 0.34), m.concrete);
   step.position.set(doorX, 0.075, Math.min(3.54, halfD + porchDepth + 0.12));
   shellGroup.add(step);
 
   const postOffset = porchW * 0.44;
   for (const side of [-1, 1]) {
-    const pPost = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 1.88, 0.14),
-      exteriorLevel >= 3 ? m.iron : m.darkTimber
-    );
-    pPost.position.set(doorX + side * postOffset, 1.26, halfD + porchDepth - 0.1);
+    const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.98, 0.12), m.iron);
+    pPost.position.set(doorX + side * postOffset, 1.32, halfD + porchDepth - 0.1);
     shellGroup.add(pPost);
   }
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.14, 0.11, porchDepth + 0.2), roofMat);
-  awning.position.set(doorX, 2.26, halfD + porchDepth * 0.52);
-  awning.rotation.x = 0.24;
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.18, 0.14, porchDepth + 0.2), m.darkCladding);
+  awning.position.set(doorX, 2.38, halfD + porchDepth * 0.52);
   shellGroup.add(awning);
-  const awningSnow = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.16, 0.12, porchDepth + 0.12), m.snowRoof);
-  awningSnow.position.set(doorX, 2.36, halfD + porchDepth * 0.52);
-  awningSnow.rotation.x = 0.24;
+  const awningLed = new THREE.Mesh(new THREE.BoxGeometry(porchW - 0.3, 0.04, 0.06), m.ledWarm);
+  awningLed.position.set(doorX, 2.3, halfD + porchDepth + 0.02);
+  shellGroup.add(awningLed);
+  const awningSnow = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.14, 0.1, porchDepth + 0.14), m.snowRoof);
+  awningSnow.position.set(doorX, 2.48, halfD + porchDepth * 0.52);
   shellGroup.add(awningSnow);
 
-  const signZ = Math.min(3.64, halfD + porchDepth + 0.11);
-  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.4, 0.1), m.darkTimber);
-  signBoard.position.set(doorX, 2.34, signZ);
+  const signZ = Math.min(3.64, halfD + porchDepth + 0.12);
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.42, 0.09), m.darkCladding);
+  signBoard.position.set(doorX, 2.42, signZ);
   shellGroup.add(signBoard);
-  addSignIcon(shellGroup, doorX, signZ + 0.07);
+  addSignIcon(shellGroup, doorX, signZ + 0.065);
 
   if (exteriorLevel >= 2 || stage >= 3) {
     const apronW = Math.min(7.35, bodyW + 0.4);
     const apronD = Math.min(6.3, bodyD + 1.32);
     const apronZ = Math.min(0.45, 3.65 - apronD / 2);
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(apronW, 0.09, apronD), m.stone);
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(apronW, 0.08, apronD), m.concrete);
     apron.position.set(0, 0.03, apronZ);
     apron.receiveShadow = true;
     shellGroup.add(apron);
@@ -341,83 +386,95 @@ function buildExpandableFactoryShell(opts: {
     shellGroup.add(createYardLamp(Math.min(3.15, halfW - 0.2), Math.min(3.36, halfD + 0.7), m, windowMat));
     const bx = Math.min(2.6, halfW - 0.7);
     const bz = Math.min(3.32, halfD + 0.68);
-    const bStand = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.32, 0.78, 6), m.iron);
-    bStand.position.set(bx, 0.39, bz);
+    const bStand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.68, 10), m.darkCladding);
+    bStand.position.set(bx, 0.34, bz);
     shellGroup.add(bStand);
-    const embers = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25, 0), emberMat);
-    embers.position.set(bx, 0.85, bz);
+    const embers = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.42, 10), emberMat);
+    embers.position.set(bx, 0.88, bz);
     shellGroup.add(embers);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 0.1, 10), m.iron);
+    cap.position.set(bx, 1.12, bz);
+    shellGroup.add(cap);
   }
 
-  // Removable Gable Roof scaled dynamically to building width/depth
-  const gableH = 1.54 + (stage - 1) * 0.12;
-  const gableShape = new THREE.Shape();
-  gableShape.moveTo(-halfD, 0);
-  gableShape.lineTo(halfD, 0);
-  gableShape.lineTo(0, gableH);
-  gableShape.closePath();
-  const gableGeom = new THREE.ExtrudeGeometry(gableShape, { depth: bodyW - 0.06, bevelEnabled: false });
-  gableGeom.rotateY(Math.PI / 2);
-  gableGeom.translate(-(bodyW - 0.06) / 2, floorY + bodyH, 0);
-  const gableMesh = new THREE.Mesh(gableGeom, rTimber);
-  gableMesh.castShadow = true;
-  roofGroup.add(gableMesh);
-
-  const roofOverhangX = Math.min(0.42, 3.68 - halfW);
+  // Removable Modern Low-Pitch Industrial Roof + Glass Skylight Monitor + Solar Panels!
+  const roofOverhangX = Math.min(0.4, 3.68 - halfW);
   const roofW = bodyW + roofOverhangX * 2;
-  const slopeHalfRun = halfD + 0.26;
-  const slopeLen = Math.hypot(slopeHalfRun, gableH);
-  const pitch = Math.atan2(gableH, halfD);
-  const slopeMidY = floorY + bodyH + gableH * 0.5;
-  const slopeMidZ = halfD * 0.56;
+  const roofD = bodyD + 0.72;
+  const monoSlope = -0.14;
 
-  for (const side of [-1, 1]) {
-    const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.14, slopeLen), rRoof);
-    roofSlope.position.set(0, slopeMidY, side * slopeMidZ);
-    roofSlope.rotation.x = side * pitch;
-    roofSlope.castShadow = true;
-    roofGroup.add(roofSlope);
+  const wedgeH = 0.76;
+  const wedgeShape = new THREE.Shape();
+  wedgeShape.moveTo(-halfD, 0);
+  wedgeShape.lineTo(halfD, 0);
+  wedgeShape.lineTo(halfD, wedgeH);
+  wedgeShape.closePath();
+  const wedgeGeom = new THREE.ExtrudeGeometry(wedgeShape, { depth: bodyW - 0.06, bevelEnabled: false });
+  wedgeGeom.rotateY(Math.PI / 2);
+  wedgeGeom.translate(-(bodyW - 0.06) / 2, floorY + bodyH, 0);
+  const wedgeMesh = new THREE.Mesh(wedgeGeom, rDarkClad);
+  wedgeMesh.castShadow = true;
+  roofGroup.add(wedgeMesh);
 
-    const snowSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.06, 0.2, slopeLen - 0.1), rSnow);
-    snowSlab.position.set(0, slopeMidY + 0.15, side * (slopeMidZ + 0.04));
-    snowSlab.rotation.x = side * pitch;
-    roofGroup.add(snowSlab);
-  }
-  const ridgeY = floorY + bodyH + gableH + 0.12;
-  const ridgeSnow = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.1, 0.22, 0.36), rSnow);
-  ridgeSnow.position.set(0, ridgeY, 0);
-  roofGroup.add(ridgeSnow);
+  // High industrial clerestory glass strip
+  const clereStrip = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 1.0, 0.3, 0.08), rWindow);
+  clereStrip.position.set(0, floorY + bodyH + 0.38, halfD - 0.04);
+  roofGroup.add(clereStrip);
+
+  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.2, roofD), rRoof);
+  roofSlab.position.set(0, floorY + bodyH + 0.48, 0.04);
+  roofSlab.rotation.x = monoSlope;
+  roofSlab.castShadow = true;
+  roofGroup.add(roofSlab);
+
+  const snowSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.14, 0.14, roofD - 0.14), rSnow);
+  snowSlab.position.set(0, floorY + bodyH + 0.62, 0.04);
+  snowSlab.rotation.x = monoSlope;
+  roofGroup.add(snowSlab);
+
+  const frontFascia = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.06, 0.22, 0.08), rIron);
+  frontFascia.position.set(0, floorY + bodyH + 0.84, roofD / 2 + 0.02);
+  roofGroup.add(frontFascia);
 
   if (exteriorLevel >= 2 || stage >= 3) {
-    const ribCount = stage >= 3 ? 4 : 3;
-    for (let i = 0; i < ribCount; i++) {
-      const rx = -halfW * 0.72 + (i / (ribCount - 1)) * (halfW * 1.44);
-      for (const side of [-1, 1]) {
-        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, slopeLen + 0.06), rIron);
-        brace.position.set(rx, slopeMidY + 0.2, side * (slopeMidZ + 0.04));
-        brace.rotation.x = side * pitch;
-        roofGroup.add(brace);
-      }
+    // Rooftop Solar Panels & warm edge accent bar
+    const panelCount = stage >= 3 ? 3 : 2;
+    for (let i = 0; i < panelCount; i++) {
+      const sx = -halfW * 0.58 + (i / Math.max(1, panelCount - 1)) * (halfW * 1.16);
+      const sFrame = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 1.52), rIron);
+      sFrame.position.set(sx, floorY + bodyH + 0.74, 0.1);
+      sFrame.rotation.x = monoSlope;
+      roofGroup.add(sFrame);
+      const sCell = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.09, 1.42), rSolar);
+      sCell.position.set(sx, floorY + bodyH + 0.75, 0.1);
+      sCell.rotation.x = monoSlope;
+      roofGroup.add(sCell);
     }
-  }
-  if (exteriorLevel >= 3 || stage >= 4) {
-    const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.76, 8), rBrass);
-    cupola.position.set(-halfW * 0.38, ridgeY + 0.3, 0);
-    roofGroup.add(cupola);
-    const cupCap = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.42, 8), rIron);
-    cupCap.position.set(-halfW * 0.38, ridgeY + 0.86, 0);
-    roofGroup.add(cupCap);
+    const roofLed = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.3, 0.04, 0.05), rLedWarm);
+    roofLed.position.set(0, floorY + bodyH + 0.75, roofD / 2 + 0.06);
+    roofGroup.add(roofLed);
   }
 
+  if (exteriorLevel >= 3 || stage >= 4) {
+    // Modern Industrial Dust-Extraction & HVAC Turbine Pod on roof
+    const hvac = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.92), rIron);
+    hvac.position.set(-halfW * 0.42, floorY + bodyH + 0.96, -0.55);
+    roofGroup.add(hvac);
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.28, 10), rBrass);
+    vent.position.set(-halfW * 0.42, floorY + bodyH + 1.32, -0.55);
+    roofGroup.add(vent);
+  }
+
+  // Modern Insulated Stainless Industrial Exhaust Stack
   const chimX = halfW - 0.92;
   const chimZ = -halfD + 0.85;
-  const chimH = chimneyLevel >= 2 ? 2.65 : 2.15;
-  const chimStone = new THREE.Mesh(new THREE.BoxGeometry(0.84, chimH, 0.84), rStone);
-  chimStone.position.set(chimX, floorY + bodyH + chimH * 0.45, chimZ);
-  roofGroup.add(chimStone);
-  const chimTopY = floorY + bodyH + chimH * 0.95;
+  const chimH = chimneyLevel >= 2 ? 2.45 : 1.95;
+  const chimStack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, chimH, 12), rIron);
+  chimStack.position.set(chimX, floorY + bodyH + chimH * 0.48, chimZ);
+  roofGroup.add(chimStack);
+  const chimTopY = floorY + bodyH + chimH * 0.98;
   const chimCrown = new THREE.Mesh(
-    new THREE.BoxGeometry(1.02, 0.22, 1.02),
+    new THREE.CylinderGeometry(0.42, 0.34, 0.18, 12),
     chimneyLevel === 3 ? rBrass : rIron
   );
   chimCrown.position.set(chimX, chimTopY, chimZ);

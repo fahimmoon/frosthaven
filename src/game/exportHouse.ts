@@ -905,12 +905,11 @@ export class ExportHouseActor {
       emissiveIntensity: 2.0,
       roughness: 0.25
     });
-    this.depotTimberMat = mats.timber.clone();
-    this.depotTimberMat.color.setHex(0xb8966e);
+    this.depotTimberMat = mats.darkCladding.clone();
     this.depotRoofMat = new THREE.MeshStandardMaterial({
-      color: 0x6b3a22,
-      roughness: 0.82,
-      metalness: 0.18
+      color: 0x222933,
+      roughness: 0.48,
+      metalness: 0.46
     });
     this.crateWoodMat = new THREE.MeshStandardMaterial({ color: 0xc99a5d, roughness: 0.8 });
     this.coalCrateMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.72, metalness: 0.3 });
@@ -1082,18 +1081,28 @@ export class ExportHouseActor {
     hazInner.position.set(1.88, floorY + 0.056, 0.88);
     this.shellGroup.add(hazInner);
 
-    // Framed Shipping Manifest Chalkboard + Brass Wall Clock + Trade Banner (back wall!)
-    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.78, 0.06), m.darkTimber);
+    // Digital Illuminated Freight Dispatch Board + Modern Wall Clock + Warm Overhead LED Light Bar (back wall!)
+    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.82, 0.06), m.iron);
     boardFrame.position.set(0.0, floorY + 1.56, -bodyD / 2 + wallT + 0.04);
     this.shellGroup.add(boardFrame);
-    const boardFace = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.64, 0.07), chalkMat);
+    const boardFace = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.68, 0.07), chalkMat);
     boardFace.position.set(0.0, floorY + 1.56, -bodyD / 2 + wallT + 0.045);
     this.shellGroup.add(boardFace);
     for (let li = 0; li < 4; li++) {
-      const chalkLine = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.032, 0.08), this.labelMat);
-      chalkLine.position.set(0.0, floorY + 1.74 - li * 0.12, -bodyD / 2 + wallT + 0.05);
-      this.shellGroup.add(chalkLine);
+      const statusLine = new THREE.Mesh(
+        new THREE.BoxGeometry(1.06, 0.036, 0.08),
+        li === 0 ? m.ledCyan : li === 1 ? m.ledWarm : this.labelMat
+      );
+      statusLine.position.set(0.0, floorY + 1.75 - li * 0.13, -bodyD / 2 + wallT + 0.05);
+      this.shellGroup.add(statusLine);
     }
+    // Overhead interior warm LED light strip + exterior architectural cedar fascia band
+    const ledInterior = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 1.2, 0.045, 0.06), m.ledWarm);
+    ledInterior.position.set(0, floorY + bodyH - 0.18, -bodyD / 2 + wallT + 0.05);
+    this.shellGroup.add(ledInterior);
+    const frontAccent = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.2, 0.26, 0.06), m.timber);
+    frontAccent.position.set(0, floorY + bodyH - 0.22, bodyD / 2 + 0.03);
+    this.shellGroup.add(frontAccent);
     const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 14), m.brass);
     clockRim.rotation.x = Math.PI / 2;
     clockRim.position.set(-1.35, floorY + 1.65, -bodyD / 2 + wallT + 0.04);

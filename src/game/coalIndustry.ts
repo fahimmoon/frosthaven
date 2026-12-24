@@ -326,6 +326,14 @@ export class CoalMineActor {
     grateWalk.position.set(0, floorY + 0.058, 0.04);
     this.shellGroup.add(grateWalk);
 
+    // Overhead modern industrial LED task light bar + architectural fascia accent strip
+    const mineLed = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 1.4, 0.045, 0.06), m.ledWarm);
+    mineLed.position.set(0, floorY + bodyH - 0.16, -bodyD / 2 + wallT + 0.05);
+    this.shellGroup.add(mineLed);
+    const mineFrontLed = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.5, 0.045, 0.05), m.ledCyan);
+    mineFrontLed.position.set(0, floorY + bodyH - 0.14, bodyD / 2 + 0.04);
+    this.shellGroup.add(mineFrontLed);
+
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), this.wallSlateMat);
     backWall.position.set(0, wallY, -bodyD / 2 + wallT / 2);
     backWall.castShadow = true;
@@ -1252,10 +1260,16 @@ export class CoalRefineryActor {
     wainR.position.set(bodyW / 2 - wallT - 0.03, floorY + wainH / 2, 0);
     this.shellGroup.add(wainR);
 
-    // Recessed steel floor grating walkway + industrial amber hazard borders!
+    // Recessed steel floor grating walkway + industrial amber hazard borders + overhead LED bar!
     const grateWalk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.015, 0.62), this.darkSteelMat);
     grateWalk.position.set(0, floorY + 0.058, 0.04);
     this.shellGroup.add(grateWalk);
+    const refLed = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 1.4, 0.045, 0.06), m.ledWarm);
+    refLed.position.set(0, floorY + bodyH - 0.16, -bodyD / 2 + wallT + 0.05);
+    this.shellGroup.add(refLed);
+    const refFrontLed = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.5, 0.045, 0.05), m.ledWarm);
+    refFrontLed.position.set(0, floorY + bodyH - 0.14, bodyD / 2 + 0.04);
+    this.shellGroup.add(refFrontLed);
     for (const hz of [[-1.78, -1.04, 2.02, 1.24], [-1.68, 1.04, 1.56, 1.08]] as Array<[number, number, number, number]>) {
       const [hx, hzPos, hw, hd] = hz;
       const border = new THREE.Mesh(new THREE.BoxGeometry(hw, 0.014, hd), this.hazardMat);
