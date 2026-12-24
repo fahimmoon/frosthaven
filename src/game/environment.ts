@@ -431,7 +431,8 @@ export class ArcticEnvironment {
 
       if (i < segments) {
         const b = i * 2;
-        indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        // Counter-clockwise winding in XZ so face normals point UP (+Y) for lighting & shadows!
+        indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
       }
     }
 
@@ -543,18 +544,18 @@ export class ArcticEnvironment {
           spec.r - spec.halfW,
           spec.r + spec.halfW,
           spec.segs,
-          0.052,
+          0.048,
           asphaltMat,
           0.22
         )
       );
-      // Raised inner & outer concrete curbs
+      // Clean concrete curbs sitting just below diagonal avenue asphalt (0.058) for seamless 4-way intersections!
       this.group.add(
         this.createTerrainRingRibbon(
           spec.r - spec.halfW - 0.16,
           spec.r - spec.halfW,
           spec.segs,
-          0.082,
+          0.054,
           curbMat,
           0.35
         )
@@ -564,7 +565,7 @@ export class ArcticEnvironment {
           spec.r + spec.halfW,
           spec.r + spec.halfW + 0.16,
           spec.segs,
-          0.082,
+          0.054,
           curbMat,
           0.35
         )
