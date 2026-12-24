@@ -560,314 +560,291 @@ export class ArmyCampActor {
 
     const floorY = 0.51;
     const m = this.mats;
+    const gunMetalMat = new THREE.MeshStandardMaterial({ color: 0x1a1f26, roughness: 0.34, metalness: 0.78 });
+    const kevlarMat = new THREE.MeshStandardMaterial({ color: 0x1c2838, roughness: 0.65 });
+    const riotGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xaad8ff,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.12,
+      metalness: 0.2
+    });
+    const policeBlueLed = new THREE.MeshStandardMaterial({
+      color: 0x5cb3ff,
+      emissive: 0x1d72f2,
+      emissiveIntensity: 2.2
+    });
+    const redBlipMat = new THREE.MeshStandardMaterial({
+      color: 0xff4d4d,
+      emissive: 0xff1f1f,
+      emissiveIntensity: 2.6
+    });
 
-    // --- 0. COMMAND RUNNER CARPET, ROSTER BOARD & BACK WALL CREST ---
-    const runner = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.02, 2.75), this.rugMat);
+    // --- 0. MODERN PRECINCT CORRIDOR STRIPE & MULTI-SCREEN CCTV SURVEILLANCE WALL ---
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.015, 2.75), this.rugMat);
     runner.position.set(0.25, floorY + 0.01, 0.72);
     this.interiorGroup.add(runner);
-    const runnerTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 2.75), m.brass);
-    runnerTrimL.position.set(-0.31, floorY + 0.01, 0.72);
+    const runnerTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 2.75), policeBlueLed);
+    runnerTrimL.position.set(-0.31, floorY + 0.012, 0.72);
     this.interiorGroup.add(runnerTrimL);
-    const runnerTrimR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 2.75), m.brass);
-    runnerTrimR.position.set(0.81, floorY + 0.01, 0.72);
+    const runnerTrimR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 2.75), policeBlueLed);
+    runnerTrimR.position.set(0.81, floorY + 0.012, 0.72);
     this.interiorGroup.add(runnerTrimR);
 
-    // Duty Roster Chalkboard on back wall (patrol shift schedule!)
-    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.06), m.darkTimber);
-    boardFrame.position.set(0.25, floorY + 1.55, -2.06);
-    this.interiorGroup.add(boardFrame);
-    const boardFace = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.58, 0.07), this.chalkMat);
-    boardFace.position.set(0.25, floorY + 1.55, -2.055);
-    this.interiorGroup.add(boardFace);
-    for (let li = 0; li < 4; li++) {
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.03, 0.08), this.creamMat);
-      line.position.set(0.25, floorY + 1.72 - li * 0.11, -2.05);
-      this.interiorGroup.add(line);
+    // Multi-Screen Digital CCTV & 911 Dispatch Wall Monitor on Back Wall!
+    const cctvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.78, 0.06), m.darkCladding);
+    cctvFrame.position.set(0.25, floorY + 1.56, -2.06);
+    this.interiorGroup.add(cctvFrame);
+    for (let sx = -1; sx <= 1; sx++) {
+      for (let sy = 0; sy <= 1; sy++) {
+        const mon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.4, 0.28, 0.04),
+          (sx + sy) % 2 === 0 ? m.ledCyan : policeBlueLed
+        );
+        mon.position.set(0.25 + sx * 0.44, floorY + 1.42 + sy * 0.31, -2.02);
+        this.interiorGroup.add(mon);
+      }
     }
 
-    // Wall crimson garrison pennant above bunk wall
-    const wallBanner = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.92, 0.04), this.bannerMat);
-    wallBanner.position.set(2.94, floorY + 1.48, 0.55);
-    wallBanner.rotation.y = Math.PI / 2;
-    this.interiorGroup.add(wallBanner);
+    // Modern Police Crest Plaque on Right Wall
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.52), this.bannerMat);
+    plaque.position.set(2.94, floorY + 1.52, 0.55);
+    this.interiorGroup.add(plaque);
+    const shieldEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), this.steelMat);
+    shieldEmblem.scale.set(0.3, 1.1, 0.9);
+    shieldEmblem.position.set(2.9, floorY + 1.52, 0.55);
+    this.interiorGroup.add(shieldEmblem);
 
-    // --- 1. WEAPON ARMORY RACK, SHIELDS & MUNITIONS BENCH (back-left) ---
+    // --- 1. MODERN TACTICAL ARMORY VAULT (CARBINES, RIOT SHIELDS & KEVLAR VESTS!) ---
     const armory = new THREE.Group();
     armory.position.set(-1.72, floorY, -1.56);
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(1.92, 1.38, 0.2), m.darkTimber);
-    rack.position.set(0, 0.72, -0.2);
-    armory.add(rack);
-    const rackBar = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 0.24), m.iron);
-    rackBar.position.set(0, 1.15, -0.16);
-    armory.add(rackBar);
 
-    const wpnCount = u.armory === 1 ? 4 : u.armory === 2 ? 6 : 8;
-    for (let i = 0; i < wpnCount; i++) {
-      const wx = -0.78 + (i / Math.max(1, wpnCount - 1)) * 1.56;
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.03, u.armory >= 2 ? 1.48 : 1.34, 6),
-        u.armory === 2 ? m.iron : m.darkTimber
-      );
-      pole.position.set(wx, 0.74, 0.0);
-      armory.add(pole);
-      const blade = new THREE.Mesh(
-        u.armory === 3
-          ? new THREE.BoxGeometry(0.09, 0.28, 0.03)
-          : new THREE.ConeGeometry(0.055, 0.24, 4),
-        u.armory === 3 ? m.brass : this.steelMat
-      );
-      blade.position.set(wx, u.armory >= 2 ? 1.54 : 1.44, 0.0);
-      armory.add(blade);
+    // Brushed-steel biometric gun locker cabinet
+    const lockerBack = new THREE.Mesh(new THREE.BoxGeometry(2.04, 1.58, 0.24), m.darkCladding);
+    lockerBack.position.set(0, 0.8, -0.2);
+    lockerBack.castShadow = true;
+    armory.add(lockerBack);
+    const lockerLed = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.035, 0.04), m.ledCyan);
+    lockerLed.position.set(0, 1.54, -0.07);
+    armory.add(lockerLed);
+
+    // Modern Matte-Black Tactical Carbines / Patrol Rifles racked cleanly!
+    const rifleCount = u.armory === 1 ? 4 : u.armory === 2 ? 6 : 8;
+    for (let i = 0; i < rifleCount; i++) {
+      const rx = -0.82 + (i / Math.max(1, rifleCount - 1)) * 1.64;
+      const rifle = new THREE.Group();
+      rifle.position.set(rx, 0.82, -0.02);
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.36, 0.07), gunMetalMat);
+      rifle.add(receiver);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.44, 6), this.steelMat);
+      barrel.position.y = 0.34;
+      rifle.add(barrel);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.09), gunMetalMat);
+      stock.position.set(0, -0.3, -0.02);
+      rifle.add(stock);
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.14, 0.08), gunMetalMat);
+      mag.position.set(0, 0.02, 0.06);
+      rifle.add(mag);
+      const optic = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 0.05), policeBlueLed);
+      optic.position.set(0, 0.06, -0.045);
+      rifle.add(optic);
+      armory.add(rifle);
     }
 
-    // Round crimson shields with brass boss
-    for (const sx of [-0.58, 0.58]) {
-      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.05, 12), this.bannerMat);
-      shield.rotation.x = Math.PI / 2;
-      shield.position.set(sx, 0.88, 0.09);
-      armory.add(shield);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 6, 12), u.armory === 3 ? m.brass : this.steelMat);
-      rim.position.set(sx, 0.88, 0.11);
-      armory.add(rim);
-      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.075, 7, 6), m.brass);
-      boss.position.set(sx, 0.88, 0.12);
-      armory.add(boss);
+    // Modern Polycarbonate Police Riot Shields flanking the rifle rack!
+    for (const sx of [-0.62, 0.62]) {
+      const rShield = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.66, 0.04), riotGlassMat);
+      rShield.position.set(sx, 0.72, 0.12);
+      armory.add(rShield);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.045), policeBlueLed);
+      stripe.position.set(sx, 0.78, 0.125);
+      armory.add(stripe);
     }
 
-    // Side munitions workbench + ammo crates + steel helmet on stand!
-    const ammoCrate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.36, 0.42),
-      u.armory >= 2 ? this.oliveTrimMat : m.darkTimber
-    );
-    ammoCrate.position.set(-0.42, 0.18, 0.42);
-    armory.add(ammoCrate);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.05, 0.44), m.brass);
-    band.position.set(-0.42, 0.26, 0.42);
-    armory.add(band);
+    // Tactical Pelican Equipment Case + Kevlar Vest Display Stand
+    const gearCase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.32, 0.42), gunMetalMat);
+    gearCase.position.set(-0.44, 0.16, 0.42);
+    armory.add(gearCase);
+    const caseLatch = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.04, 0.44), policeBlueLed);
+    caseLatch.position.set(-0.44, 0.24, 0.42);
+    armory.add(caseLatch);
     if (u.armory >= 2) {
-      const helmStand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 0.22, 6), m.darkTimber);
-      helmStand.position.set(0.42, 0.11, 0.4);
-      armory.add(helmStand);
-      const displayHelm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.18, 8), this.steelMat);
-      displayHelm.position.set(0.42, 0.28, 0.4);
-      armory.add(displayHelm);
+      const vestStand = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.07, 0.46, 6), this.steelMat);
+      vestStand.position.set(0.46, 0.23, 0.4);
+      armory.add(vestStand);
+      const kevlar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.14), kevlarMat);
+      kevlar.position.set(0.46, 0.56, 0.4);
+      armory.add(kevlar);
+      const vBadge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.03), this.steelMat);
+      vBadge.position.set(0.52, 0.62, 0.48);
+      armory.add(vBadge);
     }
     this.tagStation(armory, 'armory');
     this.interiorGroup.add(armory);
     this.stationGroups.armory = armory;
 
-    // --- 2. TACTICAL CRATER COMMAND SANDTABLE (back-center) ---
+    // --- 2. DIGITAL 911 DISPATCH & HOLOGRAPHIC CITY RADAR TABLE (back-center) ---
     const cmd = new THREE.Group();
     cmd.position.set(0.25, floorY, -1.08);
-    const tBase = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.72, 1.02), m.darkTimber);
-    tBase.position.y = 0.36;
+    const tBase = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.74, 1.04), m.darkCladding);
+    tBase.position.y = 0.37;
     cmd.add(tBase);
-    // Corner brass brackets
-    for (const bx of [-0.74, 0.74]) {
-      for (const bz of [-0.47, 0.47]) {
-        const br = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.74, 0.12), m.brass);
-        br.position.set(bx, 0.37, bz);
-        cmd.add(br);
-      }
-    }
-    const mapTop = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 0.88), this.creamMat);
-    mapTop.position.y = 0.75;
-    cmd.add(mapTop);
-    // Concentric stone avenue rings drawn on map!
-    for (const r of [0.2, 0.34]) {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r - 0.014, r + 0.014, 24),
-        new THREE.MeshBasicMaterial({ color: 0x454e59, side: THREE.DoubleSide })
-      );
+
+    const radarGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(1.46, 0.05, 0.9),
+      new THREE.MeshStandardMaterial({
+        color: 0x0f2538,
+        emissive: 0x104c75,
+        emissiveIntensity: 0.95,
+        roughness: 0.18
+      })
+    );
+    radarGlass.position.y = 0.76;
+    cmd.add(radarGlass);
+
+    // Glowing cyan holographic city ring roads on radar display!
+    for (const r of [0.18, 0.32]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.012, r + 0.012, 28), m.ledCyan);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(0, 0.785, 0);
+      ring.position.set(0, 0.79, 0);
       cmd.add(ring);
     }
-    // Miniature glowing Furnace spire in center
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 6), m.brass);
-    spire.position.set(0, 0.88, 0);
-    cmd.add(spire);
-    const spireGlow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), this.emberMat);
-    spireGlow.position.set(0, 0.82, 0.03);
-    cmd.add(spireGlow);
-    // Live orbiting brass cavalry patrol pins (synced to data.patrolsActive!)
+    // Miniature holographic City Center tower in center of radar
+    const holoTower = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.18, 8), m.ledCyan);
+    holoTower.position.set(0, 0.88, 0);
+    cmd.add(holoTower);
+
+    // Live orbiting Red/Blue cruiser radar blips!
     for (let i = 0; i < 3; i++) {
       const pinPivot = new THREE.Group();
       pinPivot.position.set(0, 0.81, 0);
-      const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.09, 6), this.bannerMat);
-      marker.position.set(i % 2 === 0 ? 0.2 : 0.34, 0.02, 0);
-      pinPivot.add(marker);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), m.brass);
-      head.position.set(i % 2 === 0 ? 0.2 : 0.34, 0.08, 0);
-      pinPivot.add(head);
+      const blip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055, 0.04, 0.09),
+        i % 2 === 0 ? policeBlueLed : redBlipMat
+      );
+      blip.position.set(i % 2 === 0 ? 0.18 : 0.32, 0.02, 0);
+      pinPivot.add(blip);
       cmd.add(pinPivot);
       this.mapPatrolPins.push(pinPivot);
     }
-    // Warm brass gooseneck map lamp!
-    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.36, 5), m.brass);
-    lampStem.position.set(-0.56, 0.96, -0.32);
-    cmd.add(lampStem);
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.1, 8), m.brass);
-    shade.position.set(-0.5, 1.12, -0.26);
-    shade.rotation.z = -0.35;
-    cmd.add(shade);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), this.windowMat);
-    bulb.position.set(-0.48, 1.08, -0.25);
-    cmd.add(bulb);
+
+    // Twin Dispatch Computer Monitors mounted on edge of command console
+    for (const mx of [-0.46, 0.46]) {
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.03), m.ledCyan);
+      mon.position.set(mx, 0.96, -0.36);
+      mon.rotation.x = -0.22;
+      cmd.add(mon);
+    }
     this.tagStation(cmd, 'armory');
     this.interiorGroup.add(cmd);
 
-    // --- 3. CIRCULAR SPARRING RING & IMPACT-RECOIL COMBAT DUMMY (front-left) ---
-    const dummyBase = new THREE.Group();
-    dummyBase.position.set(-1.52, floorY, 1.08);
-    // Planked sparring mat circle + low corner rope posts
-    const matDisk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.82, 0.85, 0.05, 16),
-      new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.95 })
+    // --- 3. MODERN TACTICAL TARGET & SIM TRAINING LANE (front-left) ---
+    const simBase = new THREE.Group();
+    simBase.position.set(-1.52, floorY, 1.08);
+    const gymMat = new THREE.Mesh(
+      new THREE.BoxGeometry(1.56, 0.04, 1.48),
+      new THREE.MeshStandardMaterial({ color: 0x253549, roughness: 0.82 })
     );
-    matDisk.position.y = 0.025;
-    dummyBase.add(matDisk);
-    const matRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.76, 0.84, 16),
-      new THREE.MeshBasicMaterial({ color: 0xa82e2e, side: THREE.DoubleSide })
-    );
-    matRing.rotation.x = -Math.PI / 2;
-    matRing.position.y = 0.055;
-    dummyBase.add(matRing);
+    gymMat.position.y = 0.02;
+    simBase.add(gymMat);
+    const laneTrim = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.046, 0.06), policeBlueLed);
+    laneTrim.position.set(0, 0.022, 0.68);
+    simBase.add(laneTrim);
 
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 8), m.darkTimber);
-    stand.position.y = 0.08;
-    dummyBase.add(stand);
-    const dummy = new THREE.Group();
-    dummy.position.y = 0.14;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.38, 7), m.timber);
-    post.position.y = 0.69;
-    dummy.add(post);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.56, 8), this.creamMat);
-    pad.position.y = 0.88;
-    dummy.add(pad);
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.08, 8), this.bannerMat);
-    belt.position.y = 0.72;
-    dummy.add(belt);
-    const arms = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.12, 0.12), m.darkTimber);
-    arms.position.y = 1.02;
-    dummy.add(arms);
-    const dShield = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 8), m.darkTimber);
-    dShield.rotation.z = Math.PI / 2;
-    dShield.position.set(0.49, 1.02, 0.08);
-    dummy.add(dShield);
-    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.22, 8), this.steelMat);
-    helm.position.y = 1.44;
-    dummy.add(helm);
-    dummyBase.add(dummy);
-    this.sparringDummy = dummy;
-    this.tagStation(dummyBase, 'watchtower');
-    this.interiorGroup.add(dummyBase);
-    this.stationGroups.watchtower = dummyBase;
+    const targetStand = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.12, 0.38), m.darkCladding);
+    targetStand.position.y = 0.08;
+    simBase.add(targetStand);
 
-    // --- 4. GUARD BARRACKS QUARTERS & FOOTLOCKERS (right wing) ---
+    const targetRig = new THREE.Group();
+    targetRig.position.y = 0.14;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.25, 8), this.steelMat);
+    pole.position.y = 0.62;
+    targetRig.add(pole);
+    // Steel-framed tactical silhouette target with glowing hit-zone indicator!
+    const silTorso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.05), m.darkCladding);
+    silTorso.position.y = 0.92;
+    targetRig.add(silTorso);
+    const bullseye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), redBlipMat);
+    bullseye.position.set(0, 0.96, 0.032);
+    targetRig.add(bullseye);
+    const silHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.05), m.darkCladding);
+    silHead.position.y = 1.38;
+    targetRig.add(silHead);
+    simBase.add(targetRig);
+    this.sparringDummy = targetRig;
+    this.tagStation(simBase, 'watchtower');
+    this.interiorGroup.add(simBase);
+    this.stationGroups.watchtower = simBase;
+
+    // --- 4. MODERN OFFICER BRIEFING WORKSTATIONS & DUTY LOCKERS (right wing) ---
     const bunks = new THREE.Group();
     bunks.position.set(2.0, floorY, 0.58);
-    const bunkRug = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.02, 2.02), this.oliveTrimMat);
-    bunkRug.position.set(-0.1, 0.01, 0);
-    bunks.add(bunkRug);
+    const zoneRug = new THREE.Mesh(
+      new THREE.BoxGeometry(1.56, 0.015, 2.04),
+      new THREE.MeshStandardMaterial({ color: 0x263242, roughness: 0.85 })
+    );
+    zoneRug.position.set(-0.1, 0.01, 0);
+    bunks.add(zoneRug);
 
-    const bunkCount = u.barracks === 1 ? 2 : 3;
-    const doubleTier = u.barracks >= 2;
-    for (let i = 0; i < bunkCount; i++) {
+    const deskCount = u.barracks === 1 ? 2 : 3;
+    for (let i = 0; i < deskCount; i++) {
       const bz = -0.68 + i * 0.68;
-      // Lower cot
-      const cot = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.22, 0.52), doubleTier ? m.iron : m.darkTimber);
-      cot.position.set(0, 0.16, bz);
-      bunks.add(cot);
-      const matt = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.09, 0.46), this.creamMat);
-      matt.position.set(0, 0.3, bz);
-      bunks.add(matt);
-      const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.48), this.oliveWallMat);
-      blanket.position.set(0.16, 0.32, bz);
-      bunks.add(blanket);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.105, 0.48), this.bannerMat);
-      stripe.position.set(-0.1, 0.325, bz);
-      bunks.add(stripe);
-
-      if (doubleTier) {
-        // Vertical iron bunk posts + upper bunk!
-        for (const px of [-0.56, 0.56]) {
-          for (const pz of [-0.23, 0.23]) {
-            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.96, 5), m.iron);
-            p.position.set(px, 0.48, bz + pz);
-            bunks.add(p);
-          }
-        }
-        const topCot = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.52), m.iron);
-        topCot.position.set(0, 0.9, bz);
-        bunks.add(topCot);
-        const topMatt = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.08, 0.46), this.creamMat);
-        topMatt.position.set(0, 0.97, bz);
-        bunks.add(topMatt);
-        const topBlanket = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.09, 0.48), this.bannerMat);
-        topBlanket.position.set(0.18, 0.98, bz);
-        bunks.add(topBlanket);
+      // Sleek modern police workstation desk + glowing laptop!
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.06, 0.5), m.timber);
+      desk.position.set(0.05, 0.68, bz);
+      bunks.add(desk);
+      for (const lx of [-0.46, 0.56]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.66, 0.44), m.iron);
+        leg.position.set(lx, 0.33, bz);
+        bunks.add(leg);
       }
+      const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.03), m.ledCyan);
+      laptop.position.set(0.18, 0.8, bz - 0.06);
+      laptop.rotation.x = -0.22;
+      bunks.add(laptop);
 
-      // Timber Footlocker at end of bunk
-      if (i < 2) {
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.44), m.darkTimber);
-        chest.position.set(-0.74, 0.11, bz);
-        bunks.add(chest);
-        const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.08), m.brass);
-        clasp.position.set(-0.88, 0.16, bz);
-        bunks.add(clasp);
-      }
+      // Ergonomic matte-slate officer chair
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.28), m.darkCladding);
+      chair.position.set(-0.56, 0.24, bz);
+      bunks.add(chair);
     }
     this.tagStation(bunks, 'barracks');
     this.interiorGroup.add(bunks);
     this.stationGroups.barracks = bunks;
 
-    // --- 5. BRICK-APRON GARRISON BOILER STOVE & KETTLE (back-right) ---
+    // --- 5. MODERN PRECINCT BREAK ROOM & COFFEE BAR (back-right) ---
     const hearth = new THREE.Group();
     hearth.position.set(2.15, floorY, -1.25);
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.08, 1.18), m.stone);
-    apron.position.y = 0.04;
-    hearth.add(apron);
-    const stove = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 0.46, 1.05, 10),
-      u.hearth === 3 ? m.brass : m.iron
-    );
-    stove.position.y = 0.56;
-    hearth.add(stove);
-    const grate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.1), this.emberMat);
-    grate.position.set(0, 0.36, 0.42);
-    hearth.add(grate);
-    this.emberMesh = grate;
-    // Copper stovepipe running straight up through ceiling!
-    const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.12, 1.45, 8),
-      u.hearth >= 2 ? this.copperMat : m.iron
-    );
-    pipe.position.set(0, 1.78, 0);
-    hearth.add(pipe);
-    // Steaming copper tea kettle sitting on stove!
-    const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), this.copperMat);
-    kettle.position.set(-0.1, 1.16, 0.12);
-    hearth.add(kettle);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.82, 0.72), m.darkCladding);
+    counter.position.set(0, 0.41, 0);
+    hearth.add(counter);
+    const cTop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.76), m.concrete);
+    cTop.position.set(0, 0.85, 0);
+    hearth.add(cTop);
+    // Stainless commercial coffee brewer + steaming carafe!
+    const brewer = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.34), this.steelMat);
+    brewer.position.set(-0.22, 1.1, -0.08);
+    hearth.add(brewer);
+    const statusLed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.04), this.emberMat);
+    statusLed.position.set(-0.22, 1.2, 0.1);
+    hearth.add(statusLed);
+    this.emberMesh = statusLed;
     const steam = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 6, 5),
-      new THREE.MeshBasicMaterial({ color: 0xeaf4fa, transparent: true, opacity: 0.35 })
+      new THREE.SphereGeometry(0.065, 6, 5),
+      new THREE.MeshBasicMaterial({ color: 0xeaf4fa, transparent: true, opacity: 0.38 })
     );
-    steam.position.set(-0.1, 1.38, 0.12);
+    steam.position.set(-0.22, 1.38, 0.06);
     hearth.add(steam);
     this.kettleSteam = steam;
-    // Firewood bin
-    const logBin = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.28, 0.34), m.darkTimber);
-    logBin.position.set(-0.46, 0.18, 0.38);
-    hearth.add(logBin);
-    for (let li = 0; li < 3; li++) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.32, 6), m.timber);
-      log.rotation.x = Math.PI / 2;
-      log.position.set(-0.56 + li * 0.1, 0.29, 0.38);
-      hearth.add(log);
-    }
+
+    // Chilled Water Dispenser beside coffee bar
+    const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.86, 0.34), m.plasterWall);
+    cooler.position.set(0.42, 0.43, 0.02);
+    hearth.add(cooler);
+    const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.32, 10), riotGlassMat);
+    jug.position.set(0.42, 1.02, 0.02);
+    hearth.add(jug);
+
     this.tagStation(hearth, 'hearth');
     this.interiorGroup.add(hearth);
     this.stationGroups.hearth = hearth;
@@ -1009,17 +986,23 @@ export class ArmyCampActor {
   }
 }
 
-const PATROL_RADII = [24.8, 40.4, 55.2];
+const ALL_RING_RADII = [8.4, 24.8, 40.4, 55.2];
+const ALL_AVENUE_ANGLES = [
+  Math.PI * 0.25,
+  Math.PI * 0.75,
+  Math.PI * 1.25,
+  Math.PI * 1.75
+];
+const PATROL_LANE_OFFSET = 0.58; // Strict Right-Hand Traffic Lane offset from center dashed line!
 
 /**
  * Sleek Modern 3D Arctic Police Patrol SUV Cruiser tied directly to a real assigned
  * Police Officer (`citizenId`):
- * - Two-tone Midnight Navy & Crisp White Police SUV chassis with tapered hood,
- *   tinted panoramic cabin windows, brushed-steel front push-bumper & roof rails!
- * - 4 sculpted tires with brushed-alloy rims that spin smoothly synced to road speed!
- * - Glowing white LED headlights, red tail lights, and an animated alternating
- *   flashing Red & Blue LED rooftop emergency lightbar!
- * - Subtle headlight/beacon road-glow pool at night (strictly zero extra PointLights!).
+ * - Navigates ALL 4 Circular Ring Roads AND ALL 4 Diagonal Avenues across the entire city,
+ *   dynamically turning onto intersecting avenues & rings at 4-way intersections!
+ * - Always drives strictly in the Right-Hand Traffic Lane (±0.58m from center dashed line)!
+ * - Two-tone Midnight Navy & Crisp White Police SUV with spinning alloy wheels, glowing LED
+ *   headlights/taillights, and alternating flashing Red & Blue rooftop emergency lightbar!
  */
 export class ArmyPatrolRiderActor {
   readonly group = new THREE.Group();
@@ -1027,8 +1010,14 @@ export class ArmyPatrolRiderActor {
   readonly citizenId: number;
   readonly patrolIndex: number;
   readonly patrolRadius: number;
-  private readonly direction: 1 | -1;
-  private angle: number;
+
+  private curRingIdx: number;
+  private curAveIdx: number;
+  private prevNodeKey = '';
+  private waypoints: Array<{ x: number; z: number }> = [];
+  private posX = 0;
+  private posZ = 0;
+  private heading = 0;
 
   private readonly bodyGroup: THREE.Group;
   private readonly wheels: THREE.Object3D[] = [];
@@ -1040,9 +1029,15 @@ export class ArmyPatrolRiderActor {
     this.campId = data.id;
     this.citizenId = citizenId;
     this.patrolIndex = patrolIndex;
-    this.patrolRadius = PATROL_RADII[patrolIndex % PATROL_RADII.length];
-    this.direction = patrolIndex % 2 === 0 ? 1 : -1;
-    this.angle = data.angle + patrolIndex * Math.PI * 0.68;
+    this.curRingIdx = 1 + (patrolIndex % 2); // Start on Middle (24.8) or Outer (40.4) ring
+    this.curAveIdx = patrolIndex % 4;
+    this.patrolRadius = ALL_RING_RADII[this.curRingIdx];
+
+    const startA = ALL_AVENUE_ANGLES[this.curAveIdx];
+    const startR = ALL_RING_RADII[this.curRingIdx];
+    this.posX = Math.cos(startA) * startR;
+    this.posZ = Math.sin(startA) * startR;
+    this.enqueueNextRoadSegment();
 
     const navyMat = new THREE.MeshStandardMaterial({ color: 0x162438, roughness: 0.34, metalness: 0.52 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xeef3f8, roughness: 0.3, metalness: 0.2 });
@@ -1171,6 +1166,57 @@ export class ArmyPatrolRiderActor {
     });
   }
 
+  private enqueueNextRoadSegment(): void {
+    const candidates: Array<{ rIdx: number; aIdx: number; kind: 'arc_cw' | 'arc_ccw' | 'ave_in' | 'ave_out' }> = [
+      { rIdx: this.curRingIdx, aIdx: (this.curAveIdx + 1) % 4, kind: 'arc_cw' },
+      { rIdx: this.curRingIdx, aIdx: (this.curAveIdx + 3) % 4, kind: 'arc_ccw' }
+    ];
+    if (this.curRingIdx > 0) {
+      candidates.push({ rIdx: this.curRingIdx - 1, aIdx: this.curAveIdx, kind: 'ave_in' });
+    }
+    if (this.curRingIdx < ALL_RING_RADII.length - 1) {
+      candidates.push({ rIdx: this.curRingIdx + 1, aIdx: this.curAveIdx, kind: 'ave_out' });
+    }
+
+    // Avoid immediate U-turns back to previous intersection!
+    const valid = candidates.filter((c) => `${c.rIdx}-${c.aIdx}` !== this.prevNodeKey);
+    const pool = valid.length > 0 ? valid : candidates;
+    const choice = pool[Math.floor(Math.random() * pool.length)];
+
+    this.prevNodeKey = `${this.curRingIdx}-${this.curAveIdx}`;
+    const fromR = ALL_RING_RADII[this.curRingIdx];
+    const fromA = ALL_AVENUE_ANGLES[this.curAveIdx];
+
+    if (choice.kind === 'arc_cw' || choice.kind === 'arc_ccw') {
+      const dir = choice.kind === 'arc_cw' ? 1 : -1;
+      // Right-Hand Traffic Lane on circular ring road!
+      const laneR = fromR + (dir > 0 ? -PATROL_LANE_OFFSET : PATROL_LANE_OFFSET);
+      const steps = Math.max(8, Math.round((fromR * (Math.PI / 2)) / 2.2));
+      for (let i = 1; i <= steps; i++) {
+        const a = fromA + (dir * (Math.PI / 2) * i) / steps;
+        this.waypoints.push({ x: Math.cos(a) * laneR, z: Math.sin(a) * laneR });
+      }
+    } else {
+      // Turn smoothly onto the diagonal avenue in its Right-Hand Traffic Lane!
+      const toR = ALL_RING_RADII[choice.rIdx];
+      const cos = Math.cos(fromA);
+      const sin = Math.sin(fromA);
+      // Travel vector is (+cos, +sin) if outward, (-cos, -sin) if inward.
+      // Right-hand perpendicular in XZ (y-up) of (dx, dz) is (-dz, +dx)!
+      const sign = choice.kind === 'ave_out' ? 1 : -1;
+      const rx = -sin * sign * PATROL_LANE_OFFSET;
+      const rz = cos * sign * PATROL_LANE_OFFSET;
+      const steps = 6;
+      for (let i = 1; i <= steps; i++) {
+        const r = THREE.MathUtils.lerp(fromR, toR, i / steps);
+        this.waypoints.push({ x: cos * r + rx, z: sin * r + rz });
+      }
+    }
+
+    this.curRingIdx = choice.rIdx;
+    this.curAveIdx = choice.aIdx;
+  }
+
   getWorldPosition(target: THREE.Vector3): THREE.Vector3 {
     return target.copy(this.group.position);
   }
@@ -1179,20 +1225,35 @@ export class ArmyPatrolRiderActor {
     this.group.visible = visible;
     if (!visible) return;
 
-    const speed = this.patrolRadius > 45 ? 4.8 : 4.1;
-    const step = speed * dt;
-    // Right-Hand Traffic Lane: offset ±0.58m from center dashed line so cruisers NEVER straddle the center!
-    // Clockwise (+1) right side is inward (-0.58m); counter-clockwise (-1) right side is outward (+0.58m).
-    const laneRadius = this.patrolRadius + (this.direction > 0 ? -0.58 : 0.58);
-    this.angle += (step / laneRadius) * this.direction;
-    const x = Math.cos(this.angle) * laneRadius;
-    const z = Math.sin(this.angle) * laneRadius;
-    const y = getTerrainHeight(x, z);
-    this.group.position.set(x, y, z);
+    if (this.waypoints.length < 2) {
+      this.enqueueNextRoadSegment();
+    }
 
-    const tangentX = -Math.sin(this.angle) * this.direction;
-    const tangentZ = Math.cos(this.angle) * this.direction;
-    this.group.rotation.y = Math.atan2(tangentX, tangentZ);
+    const speed = 4.6;
+    const step = speed * dt;
+    const target = this.waypoints[0];
+    if (target) {
+      const dx = target.x - this.posX;
+      const dz = target.z - this.posZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= Math.max(0.28, step)) {
+        this.posX = target.x;
+        this.posZ = target.z;
+        this.waypoints.shift();
+      } else {
+        this.posX += (dx / dist) * step;
+        this.posZ += (dz / dist) * step;
+        const desiredYaw = Math.atan2(dx, dz);
+        let diff = desiredYaw - this.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.heading += diff * Math.min(1, dt * 8.5);
+      }
+    }
+
+    const y = getTerrainHeight(this.posX, this.posZ);
+    this.group.position.set(this.posX, y, this.posZ);
+    this.group.rotation.y = this.heading;
 
     // Subtle suspension hum & road-synced wheel rotation
     this.bodyGroup.position.y = 0.22 + Math.sin(elapsed * 18 + this.patrolIndex) * 0.008;

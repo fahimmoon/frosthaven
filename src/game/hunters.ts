@@ -715,45 +715,45 @@ export class HunterLodgeActor {
     });
     this.interiorGroup.add(decor);
 
-    // --- 1. AUTOMATED BUTCHER & GOURMET DELI COUNTER (x = -1.92, z = -0.58) ---
+    // --- 1. REFRIGERATED GLASS BUTCHER & FRESH MEAT DISPLAY COUNTER (front-left shopper wing: x = -2.1, z = +1.18) ---
     const butcher = new THREE.Group();
-    butcher.position.set(-1.92, floorY, -0.58);
+    butcher.position.set(-2.1, floorY, 1.18);
 
-    const caseW = u.butcher === 1 ? 1.72 : u.butcher === 2 ? 2.1 : 2.38;
-    const caseBase = new THREE.Mesh(new THREE.BoxGeometry(caseW, 0.72, 0.96), m.darkCladding);
+    const caseW = u.butcher === 1 ? 1.56 : u.butcher === 2 ? 1.85 : 2.08;
+    const caseBase = new THREE.Mesh(new THREE.BoxGeometry(caseW, 0.72, 0.86), m.darkCladding);
     caseBase.position.y = 0.36;
     caseBase.castShadow = true;
     butcher.add(caseBase);
 
-    const trayTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.08, 0.06, 0.88), steelMat);
+    const trayTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.08, 0.06, 0.78), steelMat);
     trayTop.position.y = 0.75;
     butcher.add(trayTop);
 
     const cutCount = u.butcher === 1 ? 3 : 4;
     for (let i = 0; i < cutCount; i++) {
       const mx = -caseW * 0.35 + (i / Math.max(1, cutCount - 1)) * (caseW * 0.7);
-      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.46), wrapMat);
-      tray.position.set(mx, 0.8, 0.05);
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.42), wrapMat);
+      tray.position.set(mx, 0.8, 0.04);
       butcher.add(tray);
-      const cut = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 0.28), meatMat);
-      cut.position.set(mx, 0.86, 0.05);
+      const cut = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.26), meatMat);
+      cut.position.set(mx, 0.86, 0.04);
       butcher.add(cut);
     }
 
     // Transparent Glass Display Sneeze-Guard + Chilled Interior LED Bar!
     const glassFront = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.46, 0.04), caseGlassMat);
-    glassFront.position.set(0, 0.99, 0.44);
+    glassFront.position.set(0, 0.99, -0.4);
     butcher.add(glassFront);
-    const glassTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.04, 0.64), caseGlassMat);
-    glassTop.position.set(0, 1.22, 0.15);
+    const glassTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.04, 0.56), caseGlassMat);
+    glassTop.position.set(0, 1.22, -0.14);
     butcher.add(glassTop);
     const caseLed = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.18, 0.03, 0.04), m.ledWarm);
-    caseLed.position.set(0, 1.2, 0.4);
+    caseLed.position.set(0, 1.2, -0.36);
     butcher.add(caseLed);
 
-    // Animated Butcher Cleaver on back stainless prep shelf
+    // Animated Butcher Cleaver on rear stainless prep shelf
     const cleaverPivot = new THREE.Group();
-    cleaverPivot.position.set(-0.32, 0.88, -0.34);
+    cleaverPivot.position.set(-0.32, 0.88, 0.32);
     const cHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.2, 6), m.darkTimber);
     cHandle.rotation.z = Math.PI / 2;
     cHandle.position.set(-0.09, 0.08, 0);
@@ -764,9 +764,9 @@ export class HunterLodgeActor {
     butcher.add(cleaverPivot);
     this.butcherCleaver = cleaverPivot;
 
-    // Precision Hanging/Countertop Balance Scale
+    // Precision Countertop Balance Scale
     const scaleGroup = new THREE.Group();
-    scaleGroup.position.set(caseW * 0.36, 1.28, 0.12);
+    scaleGroup.position.set(caseW * 0.36, 1.28, -0.06);
     const scaleBeam = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.028, 0.036), steelMat);
     scaleGroup.add(scaleBeam);
     this.scaleBeam = scaleBeam;
@@ -779,8 +779,8 @@ export class HunterLodgeActor {
 
     // Automated Stainless Deli Slicer (Spinning Circular Blade + Reciprocating Meat Carriage!)
     const slicerStand = new THREE.Group();
-    slicerStand.position.set(caseW * 0.56, 0, -0.12);
-    const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.72, 0.52), m.darkCladding);
+    slicerStand.position.set(caseW * 0.56, 0, 0.04);
+    const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.72, 0.48), m.darkCladding);
     sBody.position.y = 0.36;
     slicerStand.add(sBody);
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 16), steelMat);
@@ -788,13 +788,12 @@ export class HunterLodgeActor {
     wheel.position.set(0, 0.86, 0);
     slicerStand.add(wheel);
     this.grindWheel = wheel;
-    const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.24), meatMat);
+    const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.22), meatMat);
     carriage.position.set(0.1, 0.82, 0);
     slicerStand.add(carriage);
     this.slicerCarriage = carriage;
-    // Vacuum-Sealer & Digital Telemetry LED indicator beside slicer
     const sealerLed = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), this.sealerLedMat);
-    sealerLed.position.set(0, 0.62, 0.27);
+    sealerLed.position.set(0, 0.62, -0.25);
     slicerStand.add(sealerLed);
     butcher.add(slicerStand);
 
@@ -802,59 +801,86 @@ export class HunterLodgeActor {
     this.interiorGroup.add(butcher);
     this.stationGroups.butcher = butcher;
 
-    // --- 2. WALK-IN COLD ROOM & DUAL-DOOR GLASS UPRIGHT COOLER (front-left x = -2.18, z = +1.38) ---
+    // --- 2. DEDICATED ENCLOSED WALK-IN COLD-STORAGE MEAT ROOM (back-left: x in [-3.35, -1.25], z in [-2.35, -0.35]) ---
     const storage = new THREE.Group();
-    storage.position.set(-2.18, floorY, 1.38);
+    storage.position.set(-2.3, floorY, -1.35);
 
-    const coldPad = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 1.24), m.concrete);
-    coldPad.position.y = 0.04;
+    // Frosted stainless cold-room floor pad
+    const coldFloorMat = new THREE.MeshStandardMaterial({ color: 0xb9d0e0, roughness: 0.38, metalness: 0.28 });
+    const coldPad = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 1.98), coldFloorMat);
+    coldPad.position.y = 0.03;
     storage.add(coldPad);
 
-    // Dual-Door Illuminated Glass Beverage / Chilled Goods Upright Fridge (always visible & modern!)
-    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.56, 0.64), m.darkCladding);
-    fridge.position.set(0.56, 0.82, -0.22);
+    // Insulated White Partition Front Wall (z = +0.98) with Viewing Window + Glowing Cyan Header!
+    const partFront = new THREE.Mesh(new THREE.BoxGeometry(2.12, 1.88, 0.1), m.plasterWall);
+    partFront.position.set(0, 0.94, 0.98);
+    partFront.castShadow = true;
+    storage.add(partFront);
+    const viewWin = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.12), caseGlassMat);
+    viewWin.position.set(0, 1.24, 0.98);
+    storage.add(viewWin);
+    const coldHeader = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.12), m.ledCyan);
+    coldHeader.position.set(0, 1.76, 0.98);
+    storage.add(coldHeader);
+
+    // Insulated Right Partition Wall (x = +1.05) split around an OPEN Sliding Cold-Room Doorway for Staff!
+    const partRightBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.88, 0.54), m.plasterWall);
+    partRightBack.position.set(1.05, 0.94, -0.72);
+    storage.add(partRightBack);
+    const partRightFront = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.88, 0.62), m.plasterWall);
+    partRightFront.position.set(1.05, 0.94, 0.68);
+    storage.add(partRightFront);
+    const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.92), steelMat);
+    doorLintel.position.set(1.05, 1.69, 0.0);
+    storage.add(doorLintel);
+    // Sliding stainless door parked slightly open + digital `-2°C` cyan display!
+    const slideDoor = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.48, 0.64), steelMat);
+    slideDoor.position.set(1.11, 0.75, 0.56);
+    storage.add(slideDoor);
+    const tempGauge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.28), m.ledCyan);
+    tempGauge.position.set(1.12, 1.66, 0.0);
+    storage.add(tempGauge);
+
+    // Overhead Stainless Chilled Meat Hanging Rail INSIDE the Cold-Storage Room!
+    const hangRail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.56, 8), steelMat);
+    hangRail.rotation.z = Math.PI / 2;
+    hangRail.position.set(-0.08, 1.66, -0.58);
+    storage.add(hangRail);
+    for (const hx of [-0.55, -0.1, 0.35]) {
+      const cut = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.42, 8), meatMat);
+      cut.position.set(hx, 1.38, -0.58);
+      storage.add(cut);
+    }
+
+    // Dual-Door Illuminated Glass Upright Beverage / Frozen Fridge mounted cleanly outside the Cold Room!
+    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.62, 0.58), m.darkCladding);
+    fridge.position.set(-0.48, 0.84, 1.38);
     fridge.castShadow = true;
     storage.add(fridge);
-    const fridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(0.74, 1.28, 0.05), caseGlassMat);
-    fridgeGlass.position.set(0.56, 0.86, 0.11);
+    const fridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(0.74, 1.32, 0.05), caseGlassMat);
+    fridgeGlass.position.set(-0.48, 0.88, 1.68);
     storage.add(fridgeGlass);
     const fridgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.05), m.ledCyan);
-    fridgeLed.position.set(0.56, 1.5, 0.1);
+    fridgeLed.position.set(-0.48, 1.54, 1.67);
     storage.add(fridgeLed);
     for (let fi = 0; fi < 3; fi++) {
       const fRow = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62, 0.14, 0.34),
+        new THREE.BoxGeometry(0.62, 0.14, 0.3),
         new THREE.MeshStandardMaterial({ color: shelfGoodsColors[(fi + 1) % shelfGoodsColors.length], roughness: 0.45 })
       );
-      fRow.position.set(0.56, 0.44 + fi * 0.36, -0.14);
+      fRow.position.set(-0.48, 0.44 + fi * 0.36, 1.44);
       storage.add(fRow);
     }
 
-    if (u.storage >= 2) {
-      // Brushed-Stainless Commercial Walk-In Cold-Room with Glowing Cyan Temp Readout!
-      const cooler = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.68, 0.96), steelMat);
-      cooler.position.set(-0.52, 0.88, 0.02);
-      cooler.castShadow = true;
-      storage.add(cooler);
-      const coolerDoor = new THREE.Mesh(new THREE.BoxGeometry(0.64, 1.42, 0.06), m.concrete);
-      coolerDoor.position.set(-0.52, 0.8, 0.51);
-      storage.add(coolerDoor);
-      const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.38, 0.06), m.darkCladding);
-      handleBar.position.set(-0.26, 0.86, 0.55);
-      storage.add(handleBar);
-      const tempGauge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.04), m.ledCyan);
-      tempGauge.position.set(-0.52, 1.58, 0.52);
-      storage.add(tempGauge);
-    }
     this.tagStation(storage, 'storage');
     this.interiorGroup.add(storage);
     this.stationGroups.storage = storage;
 
     // --- 3. MODERN STOCKED GROCERY SHELVING & CENTRAL PRODUCE ISLAND GONDOLA ---
     const gear = new THREE.Group();
-    gear.position.set(0.32, floorY, -2.02);
+    gear.position.set(0.45, floorY, -2.04);
 
-    const unitW = 2.38;
+    const unitW = 2.24;
     const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(unitW, 1.68, 0.12), m.darkCladding);
     shelfBack.position.set(0, 0.84, -0.14);
     gear.add(shelfBack);
@@ -865,22 +891,21 @@ export class HunterLodgeActor {
       board.position.set(0, ty, 0.02);
       gear.add(board);
 
-      // Subtle cyan electronic shelf price-tag rail
       const eslRail = new THREE.Mesh(new THREE.BoxGeometry(unitW - 0.16, 0.025, 0.02), m.ledCyan);
       eslRail.position.set(0, ty, 0.225);
       gear.add(eslRail);
 
       const itemCount = u.gear === 1 ? 5 : 7;
       for (let i = 0; i < itemCount; i++) {
-        const ix = -0.94 + (i / Math.max(1, itemCount - 1)) * 1.88;
+        const ix = -0.88 + (i / Math.max(1, itemCount - 1)) * 1.76;
         const cMat = new THREE.MeshStandardMaterial({
           color: shelfGoodsColors[(i + tIdx * 2) % shelfGoodsColors.length],
           roughness: 0.55
         });
         const item =
           i % 2 === 0
-            ? new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.22, 0.17), cMat)
-            : new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.076, 0.22, 8), cMat);
+            ? new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), cMat)
+            : new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.074, 0.22, 8), cMat);
         item.position.set(ix, ty + 0.13, 0.04);
         gear.add(item);
       }
@@ -890,25 +915,25 @@ export class HunterLodgeActor {
     shelfLed.position.set(0, 1.66, 0.18);
     gear.add(shelfLed);
 
-    // Central Modern Supermarket Island Gondola (fills the center shopper floor cleanly!)
+    // Central Modern Supermarket Island Gondola (with wide walk-around aisles on ALL 4 sides!)
     const island = new THREE.Group();
-    island.position.set(0.0, 0, 2.38);
-    const islBase = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.54, 0.88), m.darkCladding);
+    island.position.set(-0.08, 0, 1.88);
+    const islBase = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.54, 0.82), m.darkCladding);
     islBase.position.y = 0.27;
     islBase.castShadow = true;
     island.add(islBase);
-    const islTop = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.06, 0.92), m.timber);
+    const islTop = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 0.86), m.timber);
     islTop.position.y = 0.56;
     island.add(islTop);
-    const islLed = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.03, 0.03), m.ledWarm);
-    islLed.position.set(0, 0.51, 0.46);
+    const islLed = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.03, 0.03), m.ledWarm);
+    islLed.position.set(0, 0.51, 0.43);
     island.add(islLed);
     for (let bi = 0; bi < 3; bi++) {
       const bin = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.14, 0.56),
+        new THREE.BoxGeometry(0.36, 0.14, 0.52),
         new THREE.MeshStandardMaterial({ color: shelfGoodsColors[bi], roughness: 0.65 })
       );
-      bin.position.set(-0.46 + bi * 0.46, 0.66, 0);
+      bin.position.set(-0.42 + bi * 0.42, 0.66, 0);
       island.add(bin);
     }
     gear.add(island);
@@ -1022,13 +1047,14 @@ export class HunterLodgeActor {
     for (let i = 0; i < count; i++) {
       const col = i % 3;
       const row = Math.floor(i / 3);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.38), crateMat);
-      box.position.set(-1.32 + col * 0.46, 0.74 + row * 0.28, 1.38);
+      // Stacked neatly INSIDE the Dedicated Enclosed Cold-Storage Meat Room (back-left: x in [-2.95, -1.85], z = -1.65)!
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.36), crateMat);
+      box.position.set(-2.82 + col * 0.46, 0.72 + row * 0.26, -1.55);
       box.castShadow = true;
       this.meatStackGroup.add(box);
 
-      const meatTop = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.3), meatMat);
-      meatTop.position.set(-1.32 + col * 0.46, 0.89 + row * 0.28, 1.38);
+      const meatTop = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.28), meatMat);
+      meatTop.position.set(-2.82 + col * 0.46, 0.86 + row * 0.26, -1.55);
       this.meatStackGroup.add(meatTop);
     }
 

@@ -152,26 +152,6 @@ interface CitizenAgent {
   walkPhase: number;
 }
 
-// Distinct indoor Butcher & Packing stations inside the Hunter's Lodge
-const LODGE_BUTCHER_SLOTS: Array<{ x: number; z: number; rotY: number }> = [
-  { x: -1.55, z: 0.25, rotY: Math.PI }, // right in front of butcher block / counter
-  { x: -0.92, z: -0.45, rotY: -Math.PI / 2 }, // right side of butcher counter
-  { x: -0.58, z: 1.22, rotY: -Math.PI / 2 }, // packing crates at unlimited meat storage
-  { x: -2.18, z: 0.25, rotY: Math.PI }, // left side of butcher counter
-  { x: 1.38, z: -0.78, rotY: Math.atan2(2.15 - 1.38, -1.38 - -0.78) }, // tending curing cauldron
-  { x: -1.55, z: -1.18, rotY: 0 } // back side of butcher bench
-];
-
-// Distinct indoor Gear-Up / Weapon Rack stations inside the Hunter's Lodge
-const LODGE_GEAR_SLOTS: Array<{ x: number; z: number; rotY: number }> = [
-  { x: 0.25, z: -1.05, rotY: Math.PI }, // facing weapon & spear rack
-  { x: 0.85, z: -1.05, rotY: Math.PI }, // preparing traps & bows
-  { x: -0.35, z: -1.05, rotY: Math.PI }, // sharpening hunting gear
-  { x: 1.38, z: -0.68, rotY: Math.atan2(2.15 - 1.38, -1.38 - -0.68) }, // warming before hunt
-  { x: 0.25, z: 0.35, rotY: Math.PI }, // checking hunting pack
-  { x: 0.95, z: 0.35, rotY: -Math.PI / 2 } // equipping fur cloak
-];
-
 // Dedicated paved road + sidewalk network geometry (matches environment.ts!)
 const RING_INNER = 8.4;
 const RING_MID = 24.8;
@@ -544,6 +524,36 @@ export class CitizenManager {
     );
     capEmblem.position.set(0, 1.08, 0.16);
     soldierArmorMesh.add(capEmblem);
+    // Shoulder tactical radio with glowing cyan mic LED + Modern Patrol Carbine carried at ready!
+    const radioMic = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.07, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x38d8ff, emissive: 0x1cb8f0, emissiveIntensity: 1.8 })
+    );
+    radioMic.position.set(-0.12, 0.72, 0.15);
+    soldierArmorMesh.add(radioMic);
+    const carbine = new THREE.Group();
+    carbine.position.set(0.18, 0.54, 0.19);
+    carbine.rotation.set(0.15, -0.35, -0.18);
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x1a1f26, roughness: 0.35, metalness: 0.78 });
+    const cBody = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.08, 0.28), gunMat);
+    carbine.add(cBody);
+    const cBarrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.016, 0.26, 6),
+      new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.25, metalness: 0.85 })
+    );
+    cBarrel.rotation.x = Math.PI / 2;
+    cBarrel.position.set(0, 0.01, 0.24);
+    carbine.add(cBarrel);
+    const cMag = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.11, 0.055), gunMat);
+    cMag.position.set(0, -0.07, 0.06);
+    carbine.add(cMag);
+    const cOptic = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 0.04, 0.07),
+      new THREE.MeshStandardMaterial({ color: 0x38a8ff, emissive: 0x1c78ff, emissiveIntensity: 1.4 })
+    );
+    cOptic.position.set(0, 0.055, 0.02);
+    carbine.add(cOptic);
+    soldierArmorMesh.add(carbine);
     soldierArmorMesh.visible = false;
     bodyGroup.add(soldierArmorMesh);
 
@@ -1779,14 +1789,30 @@ export class CitizenManager {
         continue;
       }
 
-      // --- 2b. HUNTERS SMOOTHLY WALKING IN & WORKING INSIDE THE HUNTER'S LODGE ---
+      // --- 2b. MARKET SHOP STAFF: 4 SPECIALIZED ROLES (OUTSIDE COLLECTOR, CASHIER, CLEANER, BUTCHER/RESTOCKER!) ---
       if ((c.state === 'gearing_indoor' || c.state === 'butchering_indoor') && assignedLodge) {
         const lodgeSlotIdx = assignedLodge.insideCount;
         assignedLodge.insideCount += 1;
         rec.isInside = true;
         rec.isSleeping = false;
         const isButchering = c.state === 'butchering_indoor';
-        rec.activity = isButchering ? 'Extracting meat at table' : 'Preparing hunting gear';
+
+        // Determine specialized shop duty among this Market Shop's assigned staff!
+        let shopStaffRank = 0;
+        for (const other of roster) {
+          if (other.role === 'hunter' && other.workplaceId === assignedLodge.id) {
+            if (other.id === rec.id) break;
+            shopStaffRank += 1;
+          }
+        }
+        const shopDuty: 'collector' | 'cashier' | 'cleaner' | 'restocker' =
+          shopStaffRank === 1
+            ? 'cashier'
+            : shopStaffRank === 2
+            ? 'cleaner'
+            : shopStaffRank === 3
+            ? 'restocker'
+            : 'collector';
 
         const roofOpen = lodgeActor ? lodgeActor.isRoofOpen() : false;
         c.mesh.visible = roofOpen;
@@ -1800,35 +1826,89 @@ export class CitizenManager {
         c.tuckedQuilt.visible = false;
         c.sleepSprite.visible = false;
         c.lanternMesh.visible = false;
+        c.spearMesh.visible = false;
+        c.cleaverMesh.visible = false;
 
         let arrived = true;
         if (lodgeActor) {
-          const slotPool = isButchering ? LODGE_BUTCHER_SLOTS : LODGE_GEAR_SLOTS;
-          const slot = slotPool[lodgeSlotIdx % slotPool.length];
-          arrived = this.advanceIndoorWalk(c, slot.x, slot.z, slot.rotY, lodgeActor.group, dt);
-        }
-
-        c.spearMesh.visible = !isButchering;
-        c.cleaverMesh.visible = isButchering && arrived;
-
-        if (arrived) {
-          c.bodyGroup.rotation.set(0, 0, 0);
-          c.bodyGroup.position.set(0, 0, 0);
-          if (isButchering) {
-            const chop = Math.sin(elapsed * 9.5 + c.id);
-            c.rightArm.rotation.x = 0.95 + chop * 0.55;
-            c.leftArm.rotation.x = 0.75;
-            c.cleaverMesh.rotation.x = 0.85 + chop * 0.65;
-            c.cleaverMesh.position.y = 0.62 + chop * 0.08;
+          if (shopDuty === 'cashier') {
+            // Staff #1: Cashier standing behind the Smart Cash Register / Checkout Counter!
+            rec.activity = 'Operating cash register';
+            arrived = this.advanceIndoorWalk(c, 2.18, 0.72, 0, lodgeActor.group, dt);
+            if (arrived) {
+              c.bodyGroup.rotation.set(0, 0, 0);
+              c.bodyGroup.position.set(0, 0, 0);
+              const scan = Math.sin(elapsed * 5.2 + c.id);
+              c.rightArm.rotation.x = 0.85 + scan * 0.25;
+              c.leftArm.rotation.x = 0.7 - scan * 0.15;
+            }
+          } else if (shopDuty === 'cleaner') {
+            // Staff #2: Shop Cleaner smoothly sweeping all open supermarket aisles!
+            rec.activity = 'Cleaning & sanitizing shop floor';
+            const cleanPts: Array<[number, number, number]> = [
+              [0.25, 1.35, Math.PI],
+              [-0.85, 0.22, -Math.PI / 2],
+              [1.25, -0.78, Math.PI / 2],
+              [1.15, 0.65, 0]
+            ];
+            const cleanIdx = Math.floor((elapsed * 0.22 + c.id) % cleanPts.length);
+            const [cx, cz, cry] = cleanPts[cleanIdx];
+            arrived = this.advanceIndoorWalk(c, cx, cz, cry, lodgeActor.group, dt);
+            const sweep = Math.sin(elapsed * 7.5 + c.id);
+            c.rightArm.rotation.x = 0.72 + sweep * 0.35;
+            c.leftArm.rotation.x = 0.68 - sweep * 0.3;
+          } else if (shopDuty === 'restocker') {
+            // Staff #3: Shop Butcher & Restocker — tends fresh meat display & walks into the Cold-Storage Meat Room to fetch stock!
+            const cyclePhase = (elapsed * 0.12 + c.id * 0.37) % 1;
+            if (cyclePhase < 0.45) {
+              rec.activity = 'Tending fresh meat display counter';
+              arrived = this.advanceIndoorWalk(c, -2.05, 0.46, 0, lodgeActor.group, dt);
+              c.cleaverMesh.visible = arrived;
+              if (arrived) {
+                const chop = Math.sin(elapsed * 8.5 + c.id);
+                c.rightArm.rotation.x = 0.9 + chop * 0.45;
+                c.leftArm.rotation.x = 0.72;
+                c.cleaverMesh.rotation.x = 0.8 + chop * 0.55;
+                c.cleaverMesh.position.y = 0.62 + chop * 0.06;
+              }
+            } else if (cyclePhase < 0.62) {
+              rec.activity = 'Walking to cold-storage meat room';
+              this.advanceIndoorWalk(c, -0.92, -1.32, -Math.PI / 2, lodgeActor.group, dt);
+            } else if (cyclePhase < 0.82) {
+              rec.activity = 'Fetching fresh meat from cold room';
+              arrived = this.advanceIndoorWalk(c, -2.02, -1.25, -Math.PI / 2, lodgeActor.group, dt);
+              c.gameCarryMesh.visible = arrived;
+              if (arrived) {
+                c.rightArm.rotation.x = 0.9;
+                c.leftArm.rotation.x = 0.9;
+              }
+            } else {
+              rec.activity = 'Restocking meat display counter';
+              c.gameCarryMesh.visible = true;
+              this.advanceIndoorWalk(c, -1.12, 0.35, Math.PI, lodgeActor.group, dt);
+            }
           } else {
-            const prep = Math.sin(elapsed * 4.5 + c.id);
-            c.rightArm.rotation.x = 0.65 + prep * 0.25;
-            c.leftArm.rotation.x = 0.55 - prep * 0.2;
+            // Staff #0 (and #4+): Outside Meat Collector — deposits fresh meat into the Cold-Storage Room & goes back out!
+            rec.activity = isButchering
+              ? 'Storing fresh meat in cold room'
+              : 'Preparing for meat supply run';
+            const slotX = isButchering ? -2.02 + (lodgeSlotIdx % 2) * 0.36 : -0.82;
+            const slotZ = isButchering ? -1.18 : -1.32;
+            arrived = this.advanceIndoorWalk(c, slotX, slotZ, -Math.PI / 2, lodgeActor.group, dt);
+            c.gameCarryMesh.visible = isButchering && !arrived;
+            if (arrived) {
+              c.bodyGroup.rotation.set(0, 0, 0);
+              c.bodyGroup.position.set(0, 0, 0);
+              const prep = Math.sin(elapsed * 5.0 + c.id);
+              c.rightArm.rotation.x = 0.72 + prep * 0.25;
+              c.leftArm.rotation.x = 0.62 - prep * 0.2;
+              c.waitTimer -= dt;
+            }
           }
-          c.waitTimer -= dt;
         }
 
-        if (arrived && c.waitTimer <= 0) {
+        // Only Outside Collectors leave the shop for supply runs; Cashier, Cleaner & Restocker stay working inside!
+        if (shopDuty === 'collector' && arrived && c.waitTimer <= 0) {
           if (isButchering) {
             onExtractMeat(assignedLodge.id, rec.id);
           }
