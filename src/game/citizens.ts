@@ -1217,11 +1217,12 @@ export class CitizenManager {
 
     // STRICT SCHEDULE RULES:
     // - Lunch (12:00-13:30) & Dinner (19:00-20:30): ONLY meal times -> eat at Cookhouse!
-    // - Evening (20:30-21:30) & Bedtime (21:30-05:30): ONLY home/sleep times -> return to Dorm!
-    // - Dawn & Work Shifts (05:30-12:00, 13:30-19:00): STRICTLY WORK TIME -> nobody goes home or eats!
-    const isMealTime =
-      (schedulePhase === 'lunch' || schedulePhase === 'dinner') && cookhouses.length > 0;
-    const isHomeTime = schedulePhase === 'bedtime' || schedulePhase === 'evening';
+    // STRICT REALISTIC HOME-DINING SCHEDULE:
+    // - Lunch (12:00-13:30) & Dinner (19:00-20:30): ALL citizens return to their OWN HOME to cook in their kitchen & eat at their family table!
+    // - Evening (20:30-21:30) & Bedtime (21:30-05:30): Rest & sleep at home!
+    // - Dawn & Work Shifts (05:30-12:00, 13:30-19:00): STRICTLY WORK TIME!
+    const isMealTime = schedulePhase === 'lunch' || schedulePhase === 'dinner';
+    const isHomeTime = schedulePhase === 'bedtime' || schedulePhase === 'evening' || isMealTime;
     const isBedtime = schedulePhase === 'bedtime';
 
     // Track per-cookhouse serving cooks so extra cooks (2nd+) sit & dine right with everyone else!
@@ -1719,12 +1720,21 @@ export class CitizenManager {
         rec.isInside = true;
         rec.isSleeping = c.state === 'inside_sleeping';
         rec.activity = rec.isSleeping
-          ? 'Sleeping in dorm'
+          ? 'Sleeping at home'
+          : isMealTime
+          ? rec.slotIndex === 0
+            ? `Cooking ${schedulePhase} in home kitchen`
+            : `Eating ${schedulePhase} at home table`
           : rec.healthState === 'sick'
           ? 'Recovering indoors'
           : weather === 'blizzard'
           ? 'Sheltering from storm'
-          : 'Resting indoors';
+          : 'Relaxing at home';
+
+        if (isMealTime) {
+          rec.hunger = Math.min(100, rec.hunger + dt * 28);
+          c.mealEatenThisPeriod = true;
+        }
 
         const roofOpen = homeActor ? homeActor.isRoofOpen() : false;
         c.mesh.visible = roofOpen;
@@ -1767,6 +1777,43 @@ export class CitizenManager {
             );
             (c.sleepSprite.material as THREE.SpriteMaterial).opacity =
               Math.sin(zCycle * Math.PI) * 0.92;
+          } else if (isMealTime) {
+            // HOME COOKING & HOME FAMILY DINING around the population-scaled dining table at (0.92, 0.42)!
+            if (rec.slotIndex === 0) {
+              // Resident #0 cooks hot lunch/dinner at the Home Kitchen Induction Cooktop!
+              this.tmpVec.set(2.15, 0.51, 1.48).applyMatrix4(homeActor.group.matrixWorld);
+              c.mesh.position.copy(this.tmpVec);
+              c.mesh.rotation.set(0, dormRotY, 0);
+              c.bodyGroup.rotation.set(0, 0, 0);
+              c.bodyGroup.position.set(0, 0, 0);
+              const stir = Math.sin(elapsed * 6.5 + c.id);
+              c.rightArm.rotation.x = 0.85 + stir * 0.3;
+              c.leftArm.rotation.x = 0.7;
+              c.ladleMesh.visible = true;
+            } else {
+              // Seated cleanly in the exact Home Dining Table chairs matching buildTable()!
+              const seatCount = Math.max(4, Math.min(8, home.occupants));
+              const tableW = seatCount <= 4 ? 1.32 : seatCount <= 6 ? 1.68 : 2.02;
+              const perSide = Math.ceil(seatCount / 2);
+              const seatIdx = (rec.slotIndex - 1) % seatCount;
+              const sideRow = seatIdx % 2; // 0 = north side (-Z), 1 = south side (+Z)
+              const colIdx = Math.floor(seatIdx / 2) % perSide;
+              const localX =
+                0.92 +
+                (perSide === 1 ? 0 : -tableW * 0.36 + (colIdx / (perSide - 1)) * (tableW * 0.72));
+              const localZ = 0.42 + (sideRow === 0 ? -0.68 : 0.68);
+              const faceRot = sideRow === 0 ? 0 : Math.PI;
+              this.tmpVec.set(localX, 0.51, localZ).applyMatrix4(homeActor.group.matrixWorld);
+              c.mesh.position.copy(this.tmpVec);
+              c.mesh.rotation.set(0, dormRotY + faceRot, 0);
+              c.bodyGroup.rotation.set(0, 0, 0);
+              c.bodyGroup.position.set(0, -0.14, 0);
+              const eatBob = Math.sin(elapsed * 5.2 + c.id * 1.3);
+              c.rightArm.rotation.x = 0.95 + eatBob * 0.25;
+              c.leftArm.rotation.x = 0.75;
+            }
+            c.tuckedQuilt.visible = false;
+            c.sleepSprite.visible = false;
           } else {
             const slot = AWAKE_INDOOR_SLOTS[rec.slotIndex % AWAKE_INDOOR_SLOTS.length];
             this.tmpVec.set(slot.x, 0.51, slot.z).applyMatrix4(homeActor.group.matrixWorld);

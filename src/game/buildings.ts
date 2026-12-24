@@ -490,6 +490,7 @@ export class DormActor {
 
   private exteriorSnapshot: DormExteriorState;
   private interiorSnapshot: DormInteriorState;
+  private lastOccupants = 4;
   private chimneyLocalPos = new THREE.Vector3(1.42, 4.95, -0.88);
   private roofOpenFactor = 0; // 0 = closed solid roof, 1 = removed cutaway
   private interiorPopTimers: Record<InteriorItemKey, number> = {
@@ -509,6 +510,7 @@ export class DormActor {
     this.mats = mats;
     this.exteriorSnapshot = { ...data.exterior };
     this.interiorSnapshot = { ...data.interior };
+    this.lastOccupants = Math.max(4, data.occupants);
 
     const y = getTerrainHeight(data.x, data.z);
     this.group.position.set(data.x, y, data.z);
@@ -617,9 +619,9 @@ export class DormActor {
     const rLedWarm = this.cloneRoofMat(m.ledWarm);
     const rWindow = this.cloneRoofMat(this.windowMat);
 
-    const bodyW = 6.2;
-    const bodyH = 2.25;
-    const bodyD = 4.6;
+    const bodyW = 7.2;
+    const bodyH = 2.4;
+    const bodyD = 5.2;
     const wallT = 0.2;
     const floorY = 0.46;
     const wallY = floorY + bodyH / 2;
@@ -662,9 +664,9 @@ export class DormActor {
     rightWall.receiveShadow = true;
     this.shellGroup.add(rightWall);
 
-    // Front wall split cleanly around doorway at x = +0.25 (width = 1.04)
-    const doorX = 0.25;
-    const doorOpenW = 1.04;
+    // Front wall split cleanly around doorway at x = +1.05 (leaving front-left spacious for the Carport!)
+    const doorX = 1.05;
+    const doorOpenW = 1.08;
     const frontLeftW = bodyW / 2 + doorX - doorOpenW / 2;
     const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(frontLeftW, bodyH, wallT), outerWallMat);
     frontLeft.position.set(-bodyW / 2 + frontLeftW / 2, wallY, bodyD / 2 - wallT / 2);
@@ -804,98 +806,147 @@ export class DormActor {
     leftWin.position.set(-bodyW / 2 - 0.03, 1.58, 0);
     this.shellGroup.add(leftWin);
 
-    // --- 3. MODERN DECK PORCH & GLASS BALUSTRADE (ext.porch Lv.1 -> Lv.3) ---
+    // --- 3. FRONT ARCHITECTURAL CARPORT WITH PARKED FAMILY EV CAR + ENTRY PORCH (strictly inside z <= +3.72!) ---
     const porchCenterX = doorX;
     const porchDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 3.0 : 2.45, 0.34, 1.22),
+      new THREE.BoxGeometry(ext.porch >= 2 ? 2.55 : 2.15, 0.34, 0.94),
       m.concrete
     );
-    porchDeck.position.set(porchCenterX, 0.2, bodyD / 2 + 0.58);
+    porchDeck.position.set(porchCenterX, 0.2, bodyD / 2 + 0.46);
     porchDeck.castShadow = true;
     porchDeck.receiveShadow = true;
     this.shellGroup.add(porchDeck);
 
-    // Sleek warm LED strip recessed under entry step
     const stepLed = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.1 : 1.65, 0.04, 0.06),
+      new THREE.BoxGeometry(ext.porch >= 2 ? 1.85 : 1.5, 0.04, 0.06),
       m.ledWarm
     );
-    stepLed.position.set(porchCenterX, 0.16, bodyD / 2 + 1.22);
+    stepLed.position.set(porchCenterX, 0.16, bodyD / 2 + 0.95);
     this.shellGroup.add(stepLed);
 
     const step = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.2 : 1.72, 0.15, 0.46),
+      new THREE.BoxGeometry(ext.porch >= 2 ? 1.95 : 1.56, 0.15, 0.34),
       m.concrete
     );
-    step.position.set(porchCenterX, 0.075, bodyD / 2 + 1.32);
+    step.position.set(porchCenterX, 0.075, bodyD / 2 + 1.04);
     step.receiveShadow = true;
     this.shellGroup.add(step);
 
-    const postOffset = ext.porch >= 2 ? 1.34 : 1.08;
+    const postOffset = ext.porch >= 2 ? 1.12 : 0.94;
     for (const side of [-1, 1]) {
       const px = porchCenterX + side * postOffset;
-      const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.02, 0.12), m.iron);
-      pPost.position.set(px, 1.36, bodyD / 2 + 1.08);
+      const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.11), m.iron);
+      pPost.position.set(px, 1.4, bodyD / 2 + 0.88);
       pPost.castShadow = true;
       this.shellGroup.add(pPost);
     }
 
-    // Sleek flat cantilevered architectural entry canopy with recessed soffit LED bar
     const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 3.2 : 2.65, 0.14, 1.36),
+      new THREE.BoxGeometry(ext.porch >= 2 ? 2.72 : 2.32, 0.14, 1.08),
       m.darkCladding
     );
-    awning.position.set(porchCenterX, 2.42, bodyD / 2 + 0.68);
+    awning.position.set(porchCenterX, 2.52, bodyD / 2 + 0.54);
     awning.castShadow = true;
     this.shellGroup.add(awning);
 
     const awningLed = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.4 : 1.85, 0.035, 0.08),
+      new THREE.BoxGeometry(ext.porch >= 2 ? 2.1 : 1.7, 0.035, 0.08),
       m.ledWarm
     );
-    awningLed.position.set(porchCenterX, 2.34, bodyD / 2 + 1.05);
+    awningLed.position.set(porchCenterX, 2.44, bodyD / 2 + 0.98);
     this.shellGroup.add(awningLed);
 
     const awningSnow = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 3.16 : 2.62, 0.1, 1.28),
+      new THREE.BoxGeometry(ext.porch >= 2 ? 2.68 : 2.28, 0.09, 1.0),
       m.snowRoof
     );
-    awningSnow.position.set(porchCenterX, 2.52, bodyD / 2 + 0.68);
+    awningSnow.position.set(porchCenterX, 2.61, bodyD / 2 + 0.54);
     this.shellGroup.add(awningSnow);
 
+    // MODERN FRONT CARPORT (front-left x = -1.78, z = +2.60 .. +3.68) + PARKED FAMILY EV CAR!
+    const cpX = -1.78;
+    const cpZ = bodyD / 2 + 0.56;
+    const cpPad = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.08, 1.14), m.concrete);
+    cpPad.position.set(cpX, 0.04, cpZ);
+    cpPad.receiveShadow = true;
+    this.shellGroup.add(cpPad);
+
+    for (const cpx of [-1.22, 1.22]) {
+      const cpPost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.1, 0.1), m.iron);
+      cpPost.position.set(cpX + cpx, 1.1, bodyD / 2 + 1.04);
+      cpPost.castShadow = true;
+      this.shellGroup.add(cpPost);
+    }
+    const cpRoof = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.14, 1.18), m.darkCladding);
+    cpRoof.position.set(cpX, 2.18, cpZ);
+    cpRoof.castShadow = true;
+    this.shellGroup.add(cpRoof);
+    const cpCedarSoffit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 1.06), m.timber);
+    cpCedarSoffit.position.set(cpX, 2.09, cpZ);
+    this.shellGroup.add(cpCedarSoffit);
+    const cpLed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.035, 0.05), m.ledWarm);
+    cpLed.position.set(cpX, 2.07, bodyD / 2 + 1.06);
+    this.shellGroup.add(cpLed);
+    const cpSnow = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.08, 1.1), m.snowRoof);
+    cpSnow.position.set(cpX, 2.28, cpZ);
+    this.shellGroup.add(cpSnow);
+
+    // Wall-mounted Home EV Charger with glowing cyan indicator
+    const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.12), m.darkCladding);
+    evBox.position.set(cpX + 0.92, 1.18, bodyD / 2 + 0.06);
+    this.shellGroup.add(evBox);
+    const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.04), m.ledCyan);
+    evLed.position.set(cpX + 0.92, 1.24, bodyD / 2 + 0.12);
+    this.shellGroup.add(evLed);
+
+    // Sculpted Modern Family EV Car parked neatly under the carport!
+    const carPalette = [0x3b5875, 0xc8d2dc, 0x2d4a44, 0x6e3b38, 0x3a404a];
+    const hashNum = this.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const carBodyMat = new THREE.MeshStandardMaterial({
+      color: carPalette[hashNum % carPalette.length],
+      roughness: 0.28,
+      metalness: 0.58
+    });
+    const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x1a2c3e, roughness: 0.14, metalness: 0.65 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+
+    const car = new THREE.Group();
+    car.position.set(cpX, 0.08, cpZ + 0.04);
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.34, 0.82), carBodyMat);
+    chassis.position.y = 0.28;
+    chassis.castShadow = true;
+    car.add(chassis);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.3, 0.72), carGlassMat);
+    cabin.position.set(-0.08, 0.58, 0);
+    cabin.castShadow = true;
+    car.add(cabin);
+    const carRoof = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.05, 0.7), carBodyMat);
+    carRoof.position.set(-0.08, 0.74, 0);
+    car.add(carRoof);
+    for (const wx of [-0.54, 0.54]) {
+      for (const wz of [-0.41, 0.41]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12), tireMat);
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(wx, 0.18, wz);
+        car.add(wheel);
+      }
+    }
+    for (const lz of [-0.26, 0.26]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.16), m.ledWarm);
+      hl.position.set(0.89, 0.34, lz);
+      car.add(hl);
+    }
+    this.shellGroup.add(car);
+
     if (ext.porch >= 2) {
-      // Smooth architectural concrete patio apron (strictly inside |x|<=3.5, z in [-2.55, +3.35])
-      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.09, 5.9), m.concrete);
-      apron.position.set(0, 0.03, 0.4);
+      // Smooth architectural concrete patio apron (strictly inside |x|<=3.68, z in [-2.68, +3.68])
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.08, 6.32), m.concrete);
+      apron.position.set(0, 0.03, 0.48);
       apron.receiveShadow = true;
       this.shellGroup.add(apron);
-
-      // Tempered glass & steel side balustrades on the porch
-      const glassRailMat = new THREE.MeshStandardMaterial({
-        color: 0xaad6ee,
-        transparent: true,
-        opacity: 0.36,
-        roughness: 0.12,
-        metalness: 0.2
-      });
-      for (const side of [-1, 1]) {
-        const glassRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.68, 1.06), glassRailMat);
-        glassRail.position.set(porchCenterX + side * postOffset, 0.72, bodyD / 2 + 0.56);
-        this.shellGroup.add(glassRail);
-
-        const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 1.12), m.iron);
-        handrail.position.set(porchCenterX + side * postOffset, 1.08, bodyD / 2 + 0.56);
-        this.shellGroup.add(handrail);
-      }
     }
 
     if (ext.porch >= 3) {
-      // Grand modern heated concrete terrace (strictly inside |x|<=3.7, z in [-2.75, +3.75])
-      const wideTerrace = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 6.5), m.concrete);
-      wideTerrace.position.set(0, 0.02, 0.5);
-      wideTerrace.receiveShadow = true;
-      this.shellGroup.add(wideTerrace);
-
       for (const bx of [-3.52, 3.52]) {
         const bollard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 0.18), m.iron);
         bollard.position.set(bx, 0.26, 3.55);
@@ -906,10 +957,6 @@ export class DormActor {
         bGlow.position.set(bx, 0.44, 3.55);
         this.shellGroup.add(bGlow);
       }
-
-      const archBeam = new THREE.Mesh(new THREE.BoxGeometry(postOffset * 2 + 0.34, 0.1, 0.14), m.brass);
-      archBeam.position.set(porchCenterX, 2.38, bodyD / 2 + 1.32);
-      this.shellGroup.add(archBeam);
     }
 
     // --- 4. MODERN YARD, HEAT PUMP & ARCHITECTURAL LED BOLLARDS (ext.yard Lv.1 -> Lv.3) ---
@@ -1321,64 +1368,152 @@ export class DormActor {
     artAccent.position.set(1.18, floorY + 1.56, -2.02);
     g.add(artAccent);
 
-    // Entry mat & sleek indoor potted plant
+    // Entry mat & sleek indoor potted plant beside shifted doorway (doorX = +1.05, z = +2.35)
     const doormat = new THREE.Mesh(
-      new THREE.BoxGeometry(0.96, 0.02, 0.5),
+      new THREE.BoxGeometry(0.98, 0.02, 0.5),
       new THREE.MeshStandardMaterial({ color: 0x454e59, roughness: 0.96 })
     );
-    doormat.position.set(0.25, floorY + 0.012, 1.76);
+    doormat.position.set(1.05, floorY + 0.012, 2.08);
     g.add(doormat);
-    addPlant(-0.68, 1.78, 0.95);
+    addPlant(0.18, 2.08, 0.95);
+
+    // --- DEDICATED ENCLOSED MODERN WASHROOM / BATHROOM (Back-Center alcove: x in [-0.45, +1.25], z in [-2.38, -1.08]) ---
+    const bathGroup = new THREE.Group();
+    bathGroup.position.set(0.4, floorY, -1.72);
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0xdce6ee, roughness: 0.32, metalness: 0.08 });
+    const porcelainMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fb, roughness: 0.22 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0dae4, roughness: 0.2, metalness: 0.9 });
+    const showerGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xbce6ff,
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.1
+    });
+
+    // Ceramic tiled bathroom floor
+    const bathFloor = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.025, 1.28), tileMat);
+    bathFloor.position.y = 0.014;
+    bathGroup.add(bathFloor);
+
+    // Insulated White Partition Walls enclosing the Washroom (left, right, and front with open frosted door!)
+    const bWallL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.84, 1.28), plaster);
+    bWallL.position.set(-0.86, 0.92, 0);
+    bathGroup.add(bWallL);
+    const bWallR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.84, 1.28), plaster);
+    bWallR.position.set(0.86, 0.92, 0);
+    bathGroup.add(bWallR);
+    const bWallFLeft = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.84, 0.08), plaster);
+    bWallFLeft.position.set(-0.38, 0.92, 0.64);
+    bathGroup.add(bWallFLeft);
+    // Frosted glass washroom door slightly ajar
+    const bDoor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.72, 0.05), showerGlassMat);
+    bDoor.position.set(0.46, 0.86, 0.68);
+    bDoor.rotation.y = -0.35;
+    bathGroup.add(bDoor);
+
+    // Glass Walk-In Rain Shower (left side of washroom)
+    const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.65, 0.72), showerGlassMat);
+    showerGlass.position.set(-0.18, 0.84, -0.24);
+    bathGroup.add(showerGlass);
+    const showerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 6), chromeMat);
+    showerPipe.position.set(-0.76, 0.95, -0.32);
+    bathGroup.add(showerPipe);
+    const showerHead = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10), chromeMat);
+    showerHead.position.set(-0.56, 1.68, -0.32);
+    bathGroup.add(showerHead);
+
+    // Modern Porcelain Toilet (center-back)
+    const toiletTank = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.56, 0.18), porcelainMat);
+    toiletTank.position.set(0.14, 0.42, -0.46);
+    bathGroup.add(toiletTank);
+    const toiletBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.34, 10), porcelainMat);
+    toiletBowl.position.set(0.14, 0.18, -0.24);
+    bathGroup.add(toiletBowl);
+
+    // Floating Oak Bathroom Vanity + Ceramic Basin + Illuminated Backlit Mirror (right wall)
+    const vanity = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.68), oakWood);
+    vanity.position.set(0.62, 0.52, -0.16);
+    bathGroup.add(vanity);
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.09, 10), porcelainMat);
+    basin.position.set(0.62, 0.76, -0.16);
+    bathGroup.add(basin);
+    const mirrorLed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.54, 0.52), this.mats.ledWarm);
+    mirrorLed.position.set(0.8, 1.24, -0.16);
+    bathGroup.add(mirrorLed);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.46, 0.44), chromeMat);
+    mirror.position.set(0.79, 1.24, -0.16);
+    bathGroup.add(mirror);
+    g.add(bathGroup);
+
+    // --- ALWAYS-PRESENT MODERN HOME KITCHEN (Front-Right corner: x = 2.48, z = 1.92) so NPCs cook meals at home! ---
+    const kitchenBase = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.8, 0.62), cabinetMat);
+    kitchenBase.position.set(2.48, floorY + 0.4, 2.0);
+    kitchenBase.castShadow = true;
+    g.add(kitchenBase);
+
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.66), counterMat);
+    counterTop.position.set(2.48, floorY + 0.83, 2.0);
+    g.add(counterTop);
+
+    // Glowing Induction Cooktop Burners + Simmering Stainless Cooking Pot!
+    const cooktop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 0.42), darkMetal);
+    cooktop.position.set(2.14, floorY + 0.87, 2.0);
+    g.add(cooktop);
+    const burnerGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.025, 10), this.mats.ledWarm);
+    burnerGlow.position.set(2.04, floorY + 0.875, 1.96);
+    g.add(burnerGlow);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.14, 10), chromeMat);
+    pot.position.set(2.04, floorY + 0.95, 1.96);
+    g.add(pot);
+
+    // Brushed steel sink & gooseneck faucet
+    const sinkBasin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.32), this.mats.iron);
+    sinkBasin.position.set(2.68, floorY + 0.87, 2.0);
+    g.add(sinkBasin);
+    const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6), chromeMat);
+    faucet.position.set(2.68, floorY + 0.98, 2.16);
+    g.add(faucet);
+
+    // Tall Brushed-Stainless Family Refrigerator flush against Right Wall!
+    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.66, 0.68), chromeMat);
+    fridge.position.set(3.02, floorY + 0.83, 1.24);
+    fridge.castShadow = true;
+    g.add(fridge);
+    const fridgeScreen = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.16), this.mats.ledCyan);
+    fridgeScreen.position.set(2.7, floorY + 1.18, 1.24);
+    g.add(fridgeScreen);
+
+    // Floating upper oak kitchen cabinets + warm LED under-cabinet strip!
+    const upperCab = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.44, 0.34), oakWood);
+    upperCab.position.set(2.48, floorY + 1.66, 2.14);
+    g.add(upperCab);
+    const underLed = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.025, 0.04), this.mats.ledWarm);
+    underLed.position.set(2.48, floorY + 1.43, 2.06);
+    g.add(underLed);
 
     if (level >= 2) {
-      // MODULAR MODERN KITCHENETTE in the front-right interior corner!
-      const kitchenBase = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.78, 0.56), cabinetMat);
-      kitchenBase.position.set(2.26, floorY + 0.39, 1.72);
-      kitchenBase.castShadow = true;
-      g.add(kitchenBase);
-
-      const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.6), counterMat);
-      counterTop.position.set(2.26, floorY + 0.81, 1.72);
-      g.add(counterTop);
-
-      // Brushed steel sink & gooseneck faucet
-      const sinkBasin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.32), this.mats.iron);
-      sinkBasin.position.set(2.02, floorY + 0.85, 1.72);
-      g.add(sinkBasin);
-      const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 6), this.mats.iron);
-      faucet.position.set(2.02, floorY + 0.95, 1.88);
-      g.add(faucet);
-
-      // Compact espresso machine on counter
+      // Compact espresso machine on kitchen counter
       const espresso = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.24), darkMetal);
-      espresso.position.set(2.58, floorY + 0.98, 1.76);
+      espresso.position.set(3.04, floorY + 1.0, 2.02);
       g.add(espresso);
       const espressoLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.02), this.mats.ledCyan);
-      espressoLed.position.set(2.58, floorY + 1.06, 1.63);
+      espressoLed.position.set(3.04, floorY + 1.08, 1.89);
       g.add(espressoLed);
-
-      // Floating upper oak cabinet + warm LED under-cabinet strip!
-      const upperCab = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.44, 0.34), oakWood);
-      upperCab.position.set(2.26, floorY + 1.62, 1.84);
-      g.add(upperCab);
-      const underLed = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.025, 0.04), this.mats.ledWarm);
-      underLed.position.set(2.26, floorY + 1.39, 1.76);
-      g.add(underLed);
 
       // Minimalist linen drapes on matte-black steel rods
       const rodBack = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.98, 6), darkMetal);
       rodBack.rotation.z = Math.PI / 2;
-      rodBack.position.set(0.1, floorY + 1.72, -2.01);
+      rodBack.position.set(0.1, floorY + 1.72, -2.28);
       g.add(rodBack);
       for (const cx of [-0.74, 0.94]) {
         const drape = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.32, 0.07), curtainMat);
-        drape.position.set(cx, floorY + 1.06, -2.01);
+        drape.position.set(cx, floorY + 1.06, -2.28);
         g.add(drape);
       }
 
-      // Floating oak display shelf with books & small succulent
+      // Floating oak display shelf with books
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.055, 0.26), oakWood);
-      shelf.position.set(-1.6, floorY + 1.62, -1.94);
+      shelf.position.set(-1.9, floorY + 1.66, -2.22);
       g.add(shelf);
       const bookColors = [0x3b5b70, 0xc27a48, 0x416b56, 0xd4c6b0];
       for (let b = 0; b < 4; b++) {
@@ -1386,10 +1521,10 @@ export class DormActor {
           new THREE.BoxGeometry(0.1, 0.22, 0.18),
           new THREE.MeshStandardMaterial({ color: bookColors[b], roughness: 0.82 })
         );
-        book.position.set(-2.02 + b * 0.14, floorY + 1.76, -1.94);
+        book.position.set(-2.32 + b * 0.14, floorY + 1.8, -2.22);
         g.add(book);
       }
-      addPlant(2.58, -0.1, 1.05);
+      addPlant(3.05, -0.1, 1.05);
     }
 
     if (level >= 3) {
@@ -1771,131 +1906,87 @@ export class DormActor {
     return g;
   }
 
+  /**
+   * Builds a Modern Family Dining Table dynamically sized to the number of residents in this home (4 -> 6 -> 8 chairs!)
+   */
   private buildTable(level: InteriorLevel, floorY: number): THREE.Group {
     const g = new THREE.Group();
-    g.position.set(1.22, floorY, 0.48);
+    g.position.set(0.92, floorY, 0.42);
 
     const oak = this.mats.timber;
     const blackSteel = this.mats.darkTimber;
     const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xf0ece4, roughness: 0.32 });
-    const seatShellMat = new THREE.MeshStandardMaterial({ color: 0x3b4958, roughness: 0.72 });
+    const stewMat = new THREE.MeshStandardMaterial({ color: 0xc26434, roughness: 0.5 });
+    const chairMat = new THREE.MeshStandardMaterial({
+      color: level === 3 ? 0xb86443 : 0x3b4958,
+      roughness: 0.8
+    });
 
-    if (level === 1) {
-      // Lv.1 — Minimalist Scandinavian Bistro Table & Modern Stool
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 16), oak);
-      top.position.y = 0.56;
-      top.castShadow = true;
-      g.add(top);
+    const seatTarget = Math.max(4, Math.min(8, this.lastOccupants));
+    const tableW = seatTarget <= 4 ? 1.32 : seatTarget <= 6 ? 1.68 : 2.02;
+    const tableD = 0.84;
 
-      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.54, 10), blackSteel);
-      pedestal.position.y = 0.27;
-      g.add(pedestal);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.04, 12), blackSteel);
-      base.position.y = 0.02;
-      g.add(base);
+    // Sleek Scandinavian Oak Family Dining Table
+    const top = new THREE.Mesh(new THREE.BoxGeometry(tableW, 0.08, tableD), oak);
+    top.position.y = 0.64;
+    top.castShadow = true;
+    g.add(top);
 
-      const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 10), ceramicMat);
-      mug.position.set(-0.16, 0.64, 0.12);
-      g.add(mug);
-
-      // Modern oak & steel stool
-      const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 12), oak);
-      stoolTop.position.set(-0.62, 0.36, 0.04);
-      g.add(stoolTop);
-      const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.12, 0.34, 8), blackSteel);
-      stoolLeg.position.set(-0.62, 0.17, 0.04);
-      g.add(stoolLeg);
-    } else if (level === 2) {
-      // Lv.2 — Sleek Scandinavian Oak Dining Table + 2 Molded Bucket Chairs + Ceramic Bowls
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.07, 0.8), oak);
-      top.position.y = 0.62;
-      top.castShadow = true;
-      g.add(top);
-
-      for (const lx of [-0.5, 0.5]) {
-        for (const lz of [-0.3, 0.3]) {
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.024, 0.6, 8), blackSteel);
-          leg.position.set(lx, 0.3, lz);
-          g.add(leg);
-        }
-      }
-
-      for (const side of [-1, 1]) {
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.34), seatShellMat);
-        seat.position.set(side * 0.74, 0.38, 0);
-        g.add(seat);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.34), seatShellMat);
-        back.position.set(side * 0.87, 0.55, 0);
-        g.add(back);
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.14, 0.36, 8), blackSteel);
-        leg.position.set(side * 0.74, 0.18, 0);
-        g.add(leg);
-      }
-
-      for (const bx of [-0.28, 0.28]) {
-        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.06, 10), ceramicMat);
-        bowl.position.set(bx, 0.68, 0.16);
-        g.add(bowl);
-      }
-      // Glowing tablet on dining table
-      const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.15), this.mats.ledCyan);
-      tablet.position.set(0.12, 0.665, -0.18);
-      g.add(tablet);
-    } else {
-      // Lv.3 — Designer Architectural Oak & Stone Dining Suite + 3 Upholstered Modern Chairs
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.92), oak);
-      top.position.y = 0.65;
-      top.castShadow = true;
-      g.add(top);
-
-      // Minimalist charcoal linen table runner
+    if (level >= 2) {
       const runner = new THREE.Mesh(
-        new THREE.BoxGeometry(1.42, 0.015, 0.3),
+        new THREE.BoxGeometry(tableW + 0.02, 0.014, 0.28),
         new THREE.MeshStandardMaterial({ color: 0x3a4856, roughness: 0.9 })
       );
-      runner.position.y = 0.7;
+      runner.position.y = 0.69;
       g.add(runner);
+    }
 
-      // Sculptural architectural steel trestle legs
-      for (const lx of [-0.52, 0.52]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.68), blackSteel);
-        leg.position.set(lx, 0.31, 0);
-        g.add(leg);
+    // Architectural steel trestle legs
+    for (const lx of [-tableW / 2 + 0.18, tableW / 2 - 0.18]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, tableD - 0.2), blackSteel);
+      leg.position.set(lx, 0.31, 0);
+      g.add(leg);
+    }
+
+    // Arrange chairs dynamically around the table (4, 6, or 8 seats!) + individual plates & bowls!
+    const perSide = Math.ceil(seatTarget / 2);
+    const addChairAndPlace = (cx: number, cz: number, ry: number, plateZ: number) => {
+      const ch = new THREE.Group();
+      ch.position.set(cx, 0, cz);
+      ch.rotation.y = ry;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.13, 0.36, 8), blackSteel);
+      base.position.y = 0.18;
+      ch.add(base);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.32), chairMat);
+      seat.position.y = 0.38;
+      ch.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.05), chairMat);
+      back.position.set(0, 0.56, -0.14);
+      ch.add(back);
+      g.add(ch);
+
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.024, 10), ceramicMat);
+      plate.position.set(cx, 0.7, plateZ);
+      g.add(plate);
+      if (level >= 2) {
+        const meal = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 8), stewMat);
+        meal.position.set(cx, 0.72, plateZ);
+        g.add(meal);
       }
+    };
 
-      const cushionMat = new THREE.MeshStandardMaterial({ color: 0xb86443, roughness: 0.86 });
-      const chairPos: Array<[number, number, number]> = [
-        [-0.82, 0, Math.PI / 2],
-        [0.82, 0, -Math.PI / 2],
-        [0, 0.66, Math.PI]
-      ];
-      for (const [cx, cz, ry] of chairPos) {
-        const ch = new THREE.Group();
-        ch.position.set(cx, 0, cz);
-        ch.rotation.y = ry;
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.15, 0.36, 8), blackSteel);
-        base.position.y = 0.18;
-        ch.add(base);
-        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.34), cushionMat);
-        cushion.position.y = 0.38;
-        ch.add(cushion);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.4, 0.055), cushionMat);
-        back.position.set(0, 0.57, -0.15);
-        ch.add(back);
-        g.add(ch);
-      }
-
-      // Designer matte-brass coffee carafe & minimalist ceramic plates
-      const carafe = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.22, 10), this.mats.brass);
-      carafe.position.set(0.34, 0.8, -0.05);
-      g.add(carafe);
-
-      for (const px of [-0.38, 0.04]) {
-        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.025, 12), ceramicMat);
-        plate.position.set(px, 0.715, 0.24);
-        g.add(plate);
+    for (let i = 0; i < perSide; i++) {
+      const x = perSide === 1 ? 0 : -tableW * 0.36 + (i / (perSide - 1)) * (tableW * 0.72);
+      addChairAndPlace(x, -tableD / 2 - 0.26, 0, -tableD * 0.28);
+      if (i * 2 + 1 < seatTarget) {
+        addChairAndPlace(x, tableD / 2 + 0.26, Math.PI, tableD * 0.28);
       }
     }
+
+    // Centerpiece serving carafe
+    const carafe = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.2, 10), this.mats.brass);
+    carafe.position.set(0, 0.78, 0);
+    g.add(carafe);
 
     return g;
   }
@@ -2014,8 +2105,13 @@ export class DormActor {
       this.rebuildShellAndRoof(data.exterior);
     }
 
-    // 2. Rebuild interior if any furniture level changed & trigger pop animation
+    // 2. Rebuild interior if any furniture level OR occupant count changed (scales home dining table to resident size!)
     let interiorChanged = false;
+    const targetOcc = Math.max(4, data.occupants);
+    if (targetOcc !== this.lastOccupants) {
+      this.lastOccupants = targetOcc;
+      interiorChanged = true;
+    }
     const keys: InteriorItemKey[] = ['bed', 'stove', 'insulation', 'carpet', 'table', 'lamp'];
     for (const k of keys) {
       if (data.interior[k] !== this.interiorSnapshot[k]) {
