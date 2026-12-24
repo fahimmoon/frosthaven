@@ -484,33 +484,50 @@ export class CitizenManager {
     doctorCoatMesh.visible = false;
     bodyGroup.add(doctorCoatMesh);
 
-    // Fortified Soldier uniform: olive armored cuirass, steel kettle helmet & crimson cape!
+    // Modern City Police Officer uniform: midnight-navy tactical jacket, silver badge, peaked police cap!
     const soldierArmorMesh = new THREE.Group();
-    const cuirass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.5, 0.27),
-      new THREE.MeshStandardMaterial({ color: 0x4b5642, roughness: 0.62, metalness: 0.28 })
+    const policeJacket = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 0.52, 0.27),
+      new THREE.MeshStandardMaterial({ color: 0x16263d, roughness: 0.52, metalness: 0.25 })
     );
-    cuirass.position.set(0, 0.54, 0.02);
-    soldierArmorMesh.add(cuirass);
+    policeJacket.position.set(0, 0.54, 0.02);
+    soldierArmorMesh.add(policeJacket);
     const sBelt = new THREE.Mesh(
       new THREE.BoxGeometry(0.36, 0.07, 0.285),
-      new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.6 })
     );
     sBelt.position.set(0, 0.44, 0.02);
     soldierArmorMesh.add(sBelt);
-    const cape = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.52, 0.045),
-      new THREE.MeshStandardMaterial({ color: 0xa82e2e, roughness: 0.85 })
+    const pBadge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.09, 0.03),
+      new THREE.MeshStandardMaterial({ color: 0xd8e4f0, roughness: 0.22, metalness: 0.9 })
     );
-    cape.position.set(0, 0.52, -0.17);
-    cape.rotation.x = 0.14;
-    soldierArmorMesh.add(cape);
-    const helm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.15, 0.19, 0.13, 8),
-      new THREE.MeshStandardMaterial({ color: 0xcbd4dc, roughness: 0.26, metalness: 0.88 })
+    pBadge.position.set(0.09, 0.65, 0.16);
+    soldierArmorMesh.add(pBadge);
+    const shoulderPatch = new THREE.Mesh(
+      new THREE.BoxGeometry(0.37, 0.06, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x2674e8, roughness: 0.4 })
     );
-    helm.position.set(0, 1.07, 0.01);
-    soldierArmorMesh.add(helm);
+    shoulderPatch.position.set(0, 0.72, 0.02);
+    soldierArmorMesh.add(shoulderPatch);
+    const policeCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.15, 0.11, 10),
+      new THREE.MeshStandardMaterial({ color: 0x16263d, roughness: 0.48 })
+    );
+    policeCap.position.set(0, 1.07, 0.01);
+    soldierArmorMesh.add(policeCap);
+    const capBrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.025, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.35 })
+    );
+    capBrim.position.set(0, 1.03, 0.12);
+    soldierArmorMesh.add(capBrim);
+    const capEmblem = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.06, 0.03),
+      new THREE.MeshStandardMaterial({ color: 0xd8e4f0, roughness: 0.22, metalness: 0.9 })
+    );
+    capEmblem.position.set(0, 1.08, 0.16);
+    soldierArmorMesh.add(capEmblem);
     soldierArmorMesh.visible = false;
     bodyGroup.add(soldierArmorMesh);
 

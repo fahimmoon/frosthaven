@@ -22,11 +22,11 @@ export interface ArmyCampWorkSlot {
  * inspecting quarters, and warming by the boiler kettle.
  */
 export const ARMY_CAMP_WORK_SLOTS: ArmyCampWorkSlot[] = [
-  { x: -1.52, z: 0.32, rotY: 0, kind: 'spar', label: 'Sparring at combat dummy' },
-  { x: 0.25, z: -0.32, rotY: Math.PI, kind: 'map', label: 'Reviewing tactical patrol map' },
-  { x: -1.58, z: -0.95, rotY: Math.PI, kind: 'armory', label: 'Inspecting armory weapons & shields' },
-  { x: 1.18, z: 0.72, rotY: Math.PI / 2, kind: 'bunks', label: 'Checking garrison quarters' },
-  { x: 1.55, z: -0.82, rotY: Math.PI * 0.75, kind: 'hearth', label: 'Warming rations by camp stove' }
+  { x: -1.52, z: 0.32, rotY: 0, kind: 'spar', label: 'Training at tactical simulator' },
+  { x: 0.25, z: -0.32, rotY: Math.PI, kind: 'map', label: 'Monitoring city dispatch radar' },
+  { x: -1.58, z: -0.95, rotY: Math.PI, kind: 'armory', label: 'Checking tactical gear lockers' },
+  { x: 1.18, z: 0.72, rotY: Math.PI / 2, kind: 'bunks', label: 'Filing precinct duty logs' },
+  { x: 1.55, z: -0.82, rotY: Math.PI * 0.75, kind: 'hearth', label: 'Break room coffee & briefing' }
 ];
 
 /**
@@ -150,31 +150,33 @@ export class ArmyCampActor {
     this.group.rotation.y = Math.atan2(-data.x, -data.z);
     this.worldCenter.set(data.x, y + 1.65, data.z);
 
-    this.oliveWallMat = new THREE.MeshStandardMaterial({ color: 0x4b5642, roughness: 0.88 });
-    this.oliveTrimMat = new THREE.MeshStandardMaterial({ color: 0x3b4434, roughness: 0.9 });
-    this.roofMat = new THREE.MeshStandardMaterial({ color: 0x2c332a, roughness: 0.82, metalness: 0.18 });
+    this.oliveWallMat = new THREE.MeshStandardMaterial({ color: 0x1e2c40, roughness: 0.48, metalness: 0.35 });
+    this.oliveTrimMat = new THREE.MeshStandardMaterial({ color: 0x152030, roughness: 0.5, metalness: 0.45 });
+    this.roofMat = new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.45, metalness: 0.48 });
     this.bannerMat = new THREE.MeshStandardMaterial({
-      color: 0xa82e2e,
-      roughness: 0.82,
+      color: 0x2268d6,
+      emissive: 0x1044a8,
+      emissiveIntensity: 0.85,
+      roughness: 0.4,
       side: THREE.DoubleSide
     });
-    this.rugMat = new THREE.MeshStandardMaterial({ color: 0x7b2525, roughness: 0.95 });
+    this.rugMat = new THREE.MeshStandardMaterial({ color: 0x1e3c68, roughness: 0.88 });
     this.steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd4dc, roughness: 0.24, metalness: 0.88 });
-    this.copperMat = new THREE.MeshStandardMaterial({ color: 0xb5713d, roughness: 0.34, metalness: 0.8 });
-    this.creamMat = new THREE.MeshStandardMaterial({ color: 0xd9d1bb, roughness: 0.9 });
-    this.chalkMat = new THREE.MeshStandardMaterial({ color: 0x222c28, roughness: 0.92 });
+    this.copperMat = new THREE.MeshStandardMaterial({ color: 0x3888e8, roughness: 0.3, metalness: 0.65 });
+    this.creamMat = new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.72 });
+    this.chalkMat = new THREE.MeshStandardMaterial({ color: 0x142030, roughness: 0.4 });
     this.windowMat = new THREE.MeshStandardMaterial({
-      color: 0xffe4a8,
-      emissive: 0xf59e38,
-      emissiveIntensity: 2.0
+      color: 0xd8ecff,
+      emissive: 0x62a8f5,
+      emissiveIntensity: 1.75
     });
     this.emberMat = new THREE.MeshStandardMaterial({
       color: 0xffa03b,
       emissive: 0xff5a12,
-      emissiveIntensity: 2.7
+      emissiveIntensity: 2.5
     });
     this.beamMat = new THREE.MeshBasicMaterial({
-      color: 0xffdf99,
+      color: 0x8cc8ff,
       transparent: true,
       opacity: 0.08,
       depthWrite: false,
@@ -322,23 +324,24 @@ export class ArmyCampActor {
     const wallY = floorY + bodyH / 2;
     const doorX = 0.25;
 
-    // Stone foundation plinth + front entry steps
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.34, floorY, bodyD + 0.34), m.stone);
+    // Architectural concrete foundation plinth + grand modern entry steps
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.34, floorY, bodyD + 0.34), m.concrete);
     plinth.position.set(0, floorY / 2, 0);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     this.shellGroup.add(plinth);
 
-    const step1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.2, 0.55), m.stone);
-    step1.position.set(doorX, 0.1, bodyD / 2 + 0.38);
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 0.56), m.concrete);
+    step1.position.set(doorX, 0.09, bodyD / 2 + 0.38);
     this.shellGroup.add(step1);
 
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.3, 0.05, bodyD - 0.3), m.interiorFloor);
+    const precinctFloorMat = new THREE.MeshStandardMaterial({ color: 0xcfd6de, roughness: 0.45 });
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.3, 0.05, bodyD - 0.3), precinctFloorMat);
     floor.position.set(0, floorY + 0.025, 0);
     floor.receiveShadow = true;
     this.shellGroup.add(floor);
 
-    // Walls
+    // Modern Navy-Slate Precinct Walls + Crisp Architectural Concrete Lower Dado + Police Blue LED Fascia!
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), this.oliveWallMat);
     backWall.position.set(0, wallY, -bodyD / 2 + wallT / 2);
     backWall.castShadow = true;
@@ -352,7 +355,7 @@ export class ArmyCampActor {
     rightWall.castShadow = true;
     this.shellGroup.add(rightWall);
 
-    const doorOpenW = 1.5;
+    const doorOpenW = 1.56;
     const fLeftW = bodyW / 2 + doorX - doorOpenW / 2;
     const fLeft = new THREE.Mesh(new THREE.BoxGeometry(fLeftW, bodyH, wallT), this.oliveWallMat);
     fLeft.position.set(-bodyW / 2 + fLeftW / 2, wallY, bodyD / 2 - wallT / 2);
@@ -361,120 +364,110 @@ export class ArmyCampActor {
     const fRight = new THREE.Mesh(new THREE.BoxGeometry(fRightW, bodyH, wallT), this.oliveWallMat);
     fRight.position.set(bodyW / 2 - fRightW / 2, wallY, bodyD / 2 - wallT / 2);
     this.shellGroup.add(fRight);
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.14, 0.44, wallT + 0.04), m.darkTimber);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.14, 0.44, wallT + 0.04), m.iron);
     lintel.position.set(doorX, floorY + bodyH - 0.22, bodyD / 2 - wallT / 2);
     this.shellGroup.add(lintel);
 
-    // Timber corner pilasters & interior wainscoting trim!
+    // Glowing Police Blue LED architectural fascia bar across the entire front facade + overhead interior LED bar!
+    const policeBlueLed = new THREE.MeshStandardMaterial({
+      color: 0x66b8ff,
+      emissive: 0x1d72f2,
+      emissiveIntensity: 2.3,
+      roughness: 0.2
+    });
+    const frontBlueStrip = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.16, 0.08, 0.06), policeBlueLed);
+    frontBlueStrip.position.set(0, floorY + bodyH - 0.12, bodyD / 2 + 0.04);
+    this.shellGroup.add(frontBlueStrip);
+
+    const interiorLed = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 1.2, 0.045, 0.06), m.ledCyan);
+    interiorLed.position.set(0, floorY + bodyH - 0.16, -bodyD / 2 + wallT + 0.05);
+    this.shellGroup.add(interiorLed);
+
+    // Brushed-steel architectural corner pilasters & bright plaster interior walls
     for (const cx of [-bodyW / 2 + 0.08, bodyW / 2 - 0.08]) {
       for (const cz of [-bodyD / 2 + 0.08, bodyD / 2 - 0.08]) {
-        const post = new THREE.Mesh(
-          new THREE.BoxGeometry(0.24, bodyH + 0.06, 0.24),
-          u.exterior === 3 ? m.stone : m.darkTimber
-        );
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH + 0.06, 0.24), m.iron);
         post.position.set(cx, wallY, cz);
         this.shellGroup.add(post);
       }
     }
-    const wainBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.44, 0.68, 0.06), m.darkTimber);
-    wainBack.position.set(0, floorY + 0.36, -bodyD / 2 + wallT + 0.03);
+    const wainBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.44, 0.72, 0.06), m.concrete);
+    wainBack.position.set(0, floorY + 0.38, -bodyD / 2 + wallT + 0.03);
     this.shellGroup.add(wainBack);
-    const wainLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, bodyD - 0.44), m.darkTimber);
-    wainLeft.position.set(-bodyW / 2 + wallT + 0.03, floorY + 0.36, 0);
+    const wainLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, bodyD - 0.44), m.concrete);
+    wainLeft.position.set(-bodyW / 2 + wallT + 0.03, floorY + 0.38, 0);
     this.shellGroup.add(wainLeft);
-    const wainRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, bodyD - 0.44), m.darkTimber);
-    wainRight.position.set(bodyW / 2 - wallT - 0.03, floorY + 0.36, 0);
+    const wainRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, bodyD - 0.44), m.concrete);
+    wainRight.position.set(bodyW / 2 - wallT - 0.03, floorY + 0.38, 0);
     this.shellGroup.add(wainRight);
 
-    // Twin front gate pillars with warm hanging brass lanterns!
-    for (const gx of [doorX - 0.92, doorX + 0.92]) {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.95, 0.24), u.exterior >= 2 ? m.iron : m.darkTimber);
-      pillar.position.set(gx, floorY + 0.97, bodyD / 2 + 0.22);
+    // Modern Cantilevered Police Precinct Entrance Canopy + Illuminated Police Blue Beacon Bar!
+    for (const gx of [doorX - 0.96, doorX + 0.96]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.02, 0.16), m.iron);
+      pillar.position.set(gx, floorY + 1.0, bodyD / 2 + 0.56);
       this.shellGroup.add(pillar);
-      const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), this.windowMat);
-      lamp.position.set(gx, floorY + 1.85, bodyD / 2 + 0.36);
-      this.shellGroup.add(lamp);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.1, 4), m.brass);
-      cap.position.set(gx, floorY + 1.98, bodyD / 2 + 0.36);
-      this.shellGroup.add(cap);
     }
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.92), m.darkCladding);
+    canopy.position.set(doorX, floorY + 2.04, bodyD / 2 + 0.44);
+    this.shellGroup.add(canopy);
+    const policeSign = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.34, 0.1), policeBlueLed);
+    policeSign.position.set(doorX, floorY + 2.26, bodyD / 2 + 0.88);
+    this.shellGroup.add(policeSign);
+    // Silver Police Shield emblem centered on the illuminated sign
+    const shield = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), this.steelMat);
+    shield.scale.set(0.9, 1.15, 0.35);
+    shield.position.set(doorX, floorY + 2.26, bodyD / 2 + 0.96);
+    this.shellGroup.add(shield);
 
-    // Windows
-    const winL = createCampWindow(0.84, 0.72, m.darkTimber, this.windowMat);
-    winL.position.set(-1.85, 1.62, bodyD / 2 + 0.02);
+    // Panoramic Precinct Windows
+    const winL = createCampWindow(1.32, 1.12, m.iron, this.windowMat);
+    winL.position.set(-1.85, 1.56, bodyD / 2 + 0.03);
     this.shellGroup.add(winL);
-    const winR = createCampWindow(0.84, 0.72, m.darkTimber, this.windowMat);
-    winR.position.set(2.15, 1.62, bodyD / 2 + 0.02);
+    const winR = createCampWindow(1.24, 1.12, m.iron, this.windowMat);
+    winR.position.set(2.15, 1.56, bodyD / 2 + 0.03);
     this.shellGroup.add(winR);
 
-    // Exterior Palisade Bollards / Bastion Parapets (strictly inside plot envelope!)
-    const palisadeMat = u.exterior >= 2 ? m.iron : m.darkTimber;
-    for (const bx of [-3.25, -2.55, 2.55, 3.25]) {
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 1.05, 6), palisadeMat);
-      bollard.position.set(bx, 0.52, bodyD / 2 + 0.65);
+    // Modern Security Steel Bollards with Blue LED Caps (replacing medieval wooden palisade stakes!)
+    for (const bx of [-3.2, -2.55, 2.55, 3.2]) {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.85, 10), m.iron);
+      bollard.position.set(bx, 0.425, bodyD / 2 + 0.68);
       bollard.castShadow = true;
       this.shellGroup.add(bollard);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.24, 6), u.exterior === 3 ? m.brass : palisadeMat);
-      tip.position.set(bx, 1.15, bodyD / 2 + 0.65);
-      this.shellGroup.add(tip);
-    }
-    if (u.exterior >= 2) {
-      // Horizontal iron-banded rail & sandbag parapet!
-      for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 0.08), m.iron);
-        rail.position.set(side * 2.9, 0.78, bodyD / 2 + 0.65);
-        this.shellGroup.add(rail);
-      }
-    }
-    if (u.exterior === 3) {
-      // Bastion stone wing blocks flanking doorway
-      for (const side of [-1, 1]) {
-        const bastion = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.62, 0.42), m.stone);
-        bastion.position.set(side * 2.9, 0.31, bodyD / 2 + 0.55);
-        this.shellGroup.add(bastion);
-      }
+      const ledCap = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.1, 10), policeBlueLed);
+      ledCap.position.set(bx, 0.82, bodyD / 2 + 0.68);
+      this.shellGroup.add(ledCap);
     }
 
-    // Two carved stone Guard-Post mats right outside the gate!
+    // Two Clean Concrete Patrol Duty Pads outside the Precinct entrance!
     for (const gp of [ARMY_CAMP_GUARD_POSTS[0], ARMY_CAMP_GUARD_POSTS[1]]) {
-      const matSlab = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.05, 0.52), m.stone);
+      const matSlab = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.05, 0.54), m.concrete);
       matSlab.position.set(gp.x, 0.03, gp.z);
       this.shellGroup.add(matSlab);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), this.bannerMat);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), policeBlueLed);
       trim.position.set(gp.x, 0.035, gp.z + 0.2);
       this.shellGroup.add(trim);
     }
 
-    // Horse Hitching Rail & Watering Trough (front-right courtyard, strictly inside |x|<=3.7)
-    const hitchGroup = new THREE.Group();
-    hitchGroup.position.set(2.55, 0, bodyD / 2 + 0.42);
-    for (const hx of [-0.45, 0.45]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.85, 6), m.darkTimber);
-      p.position.set(hx, 0.42, 0);
-      hitchGroup.add(p);
-    }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.06, 0.06), m.darkTimber);
-    bar.position.set(0, 0.78, 0);
-    hitchGroup.add(bar);
-    const trough = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 0.3), m.darkTimber);
-    trough.position.set(0, 0.13, -0.05);
-    hitchGroup.add(trough);
-    const water = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.04, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x3f7b9b, roughness: 0.2, metalness: 0.35 })
-    );
-    water.position.set(0, 0.25, -0.05);
-    hitchGroup.add(water);
-    this.shellGroup.add(hitchGroup);
+    // Modern Electric Cruiser Charging Pedestal (replacing medieval horse hitching rail & trough!)
+    const chargerGroup = new THREE.Group();
+    chargerGroup.position.set(2.55, 0, bodyD / 2 + 0.42);
+    const chargerBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.12, 0.26), m.darkCladding);
+    chargerBody.position.y = 0.56;
+    chargerBody.castShadow = true;
+    chargerGroup.add(chargerBody);
+    const chargerScreen = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.04), m.ledCyan);
+    chargerScreen.position.set(0, 0.82, 0.14);
+    chargerGroup.add(chargerScreen);
+    this.shellGroup.add(chargerGroup);
 
-    // Fluttering Crimson Garrison Banner Flagpole(s) outside entrance!
+    // Police Civic Flagpole(s) with fluttering Police Blue Flag!
     const flagCount = u.exterior === 3 ? 2 : 1;
     const flagXs = flagCount === 2 ? [-2.0, 2.05] : [-2.0];
     for (const fx of flagXs) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 3.85, 6), m.iron);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 3.85, 8), this.steelMat);
       pole.position.set(fx, 1.92, bodyD / 2 + 0.72);
       this.shellGroup.add(pole);
-      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 7, 6), m.brass);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), this.steelMat);
       finial.position.set(fx, 3.88, bodyD / 2 + 0.72);
       this.shellGroup.add(finial);
       const flag = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.56, 0.03), this.bannerMat);
@@ -483,38 +476,29 @@ export class ArmyCampActor {
       this.bannerFlags.push(flag);
     }
 
-    // Removable roof + raised corner Watchtower, sweeping brass searchlight & translucent light cone!
-    const gableH = 1.65;
-    const gableShape = new THREE.Shape();
-    gableShape.moveTo(-bodyD / 2, 0);
-    gableShape.lineTo(bodyD / 2, 0);
-    gableShape.lineTo(0, gableH);
-    gableShape.closePath();
-    const gableGeom = new THREE.ExtrudeGeometry(gableShape, { depth: bodyW - 0.08, bevelEnabled: false });
-    gableGeom.rotateY(Math.PI / 2);
-    gableGeom.translate(-(bodyW - 0.08) / 2, floorY + bodyH, 0);
-    this.roofGroup.add(new THREE.Mesh(gableGeom, rOlive));
+    // Removable Modern Flat Architectural Civic Roof + Rooftop Communications/Radar Tower!
+    const roofW = bodyW + 0.68;
+    const roofD = bodyD + 0.68;
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.26, roofD), rRoof);
+    roofSlab.position.set(0, floorY + bodyH + 0.16, 0);
+    roofSlab.castShadow = true;
+    this.roofGroup.add(roofSlab);
 
-    const slopeLen = 3.25;
-    const roofW = bodyW + 0.72;
-    const pitch = Math.atan2(gableH, bodyD / 2);
-    for (const side of [-1, 1]) {
-      const slope = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.14, slopeLen), rRoof);
-      slope.position.set(0, 3.58, side * 1.28);
-      slope.rotation.x = side * pitch;
-      slope.castShadow = true;
-      this.roofGroup.add(slope);
-      const snow = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.06, 0.18, slopeLen - 0.12), rSnow);
-      snow.position.set(0, 3.72, side * 1.32);
-      snow.rotation.x = side * pitch;
-      this.roofGroup.add(snow);
-    }
+    const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.18, 0.12, roofD - 0.18), rSnow);
+    snowRoof.position.set(0, floorY + bodyH + 0.34, 0);
+    this.roofGroup.add(snowRoof);
 
-    // Watchtower Turret + Sweeping Searchlight + Optional Brass Alarm Bell!
+    // Parapet trim around modern flat precinct roof
+    const parapetF = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.04, 0.34, 0.1), rIron);
+    parapetF.position.set(0, floorY + bodyH + 0.28, roofD / 2);
+    this.roofGroup.add(parapetF);
+    void rOlive;
+
+    // Rooftop Communications Control Pod + Sweeping Searchlight!
     const wt = new THREE.Group();
-    wt.position.set(-1.75, 4.95, 0.45);
+    wt.position.set(-1.75, 4.15, 0.45);
     const towerBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 1.4, 1.18),
+      new THREE.BoxGeometry(1.18, 1.35, 1.18),
       u.watchtower === 3 ? rBrass : rIron
     );
     wt.add(towerBase);
@@ -1025,28 +1009,17 @@ export class ArmyCampActor {
   }
 }
 
-interface PatrolLegRig {
-  upper: THREE.Group;
-  lower: THREE.Group;
-  phaseOffset: number;
-}
-
 const PATROL_RADII = [19.2, 30.8, 42.0];
 
 /**
- * Sculpted, Fully Articulated 3D Cavalry War-Horse & Armored Patrol Rider
- * tied directly to a real assigned Citizen (`citizenId`):
- * - Anatomical tapered equine head, muzzle, nostrils, alert pointed ears, glossy eyes,
- *   brass chanfron forehead armor, oiled-leather bridle & reins connected directly to
- *   the rider's LEFT gauntlet!
- * - Contoured draped crimson saddle-cloth with brass trim, sculpted leather saddle
- *   (pommel, cantle, girth & breastplate straps), stirrup straps & brass stirrup irons!
- * - Complete Armored Rider: BOTH straddling thighs/calves & riding boots tucked into
- *   stirrups, olive armored cuirass, brass gorget, steel shoulder pauldrons, BOTH
- *   articulated arms/gauntlets, sallet helmet with visor brim & waving crimson plume,
- *   2-layer rippling crimson cloak, bracket-mounted swaying brass pommel lantern, and
- *   ash-wood lance with vamplate handguard, steel spearhead & 3-segment waving pennant!
- * - Distance-synced diagonal 4-beat trot with rounded shoulder/knee joints & hooves at y=0!
+ * Sleek Modern 3D Arctic Police Patrol SUV Cruiser tied directly to a real assigned
+ * Police Officer (`citizenId`):
+ * - Two-tone Midnight Navy & Crisp White Police SUV chassis with tapered hood,
+ *   tinted panoramic cabin windows, brushed-steel front push-bumper & roof rails!
+ * - 4 sculpted tires with brushed-alloy rims that spin smoothly synced to road speed!
+ * - Glowing white LED headlights, red tail lights, and an animated alternating
+ *   flashing Red & Blue LED rooftop emergency lightbar!
+ * - Subtle headlight/beacon road-glow pool at night (strictly zero extra PointLights!).
  */
 export class ArmyPatrolRiderActor {
   readonly group = new THREE.Group();
@@ -1056,20 +1029,12 @@ export class ArmyPatrolRiderActor {
   readonly patrolRadius: number;
   private readonly direction: 1 | -1;
   private angle: number;
-  private stridePhase = 0;
 
-  private readonly barrel: THREE.Group;
-  private readonly neck: THREE.Group;
-  private readonly tail: THREE.Group;
-  private readonly tailTip: THREE.Group;
-  private readonly capeUpper: THREE.Group;
-  private readonly capeLower: THREE.Group;
-  private readonly flagSegs: THREE.Group[] = [];
-  private readonly lanternPivot: THREE.Group;
-  private readonly plume: THREE.Mesh;
-  private readonly lanternGlowDisk: THREE.Mesh;
-  private readonly lanternGlowMat: THREE.MeshBasicMaterial;
-  private readonly legs: PatrolLegRig[] = [];
+  private readonly bodyGroup: THREE.Group;
+  private readonly wheels: THREE.Object3D[] = [];
+  private readonly redBarMat: THREE.MeshStandardMaterial;
+  private readonly blueBarMat: THREE.MeshStandardMaterial;
+  private readonly roadGlowMat: THREE.MeshBasicMaterial;
 
   constructor(data: ArmyCampData, citizenId: number, patrolIndex: number, mats: BuildingMaterials) {
     this.campId = data.id;
@@ -1079,415 +1044,128 @@ export class ArmyPatrolRiderActor {
     this.direction = patrolIndex % 2 === 0 ? 1 : -1;
     this.angle = data.angle + patrolIndex * Math.PI * 0.68;
 
-    const coatPalette = [0x4c3222, 0x7a7672, 0x62402b];
-    const coatMat = new THREE.MeshStandardMaterial({
-      color: coatPalette[patrolIndex % coatPalette.length],
-      roughness: 0.72
+    const navyMat = new THREE.MeshStandardMaterial({ color: 0x162438, roughness: 0.34, metalness: 0.52 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xeef3f8, roughness: 0.3, metalness: 0.2 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e354d, roughness: 0.14, metalness: 0.65 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.85 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd4dc, roughness: 0.25, metalness: 0.88 });
+    const headlightMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xdff2ff,
+      emissiveIntensity: 2.8
     });
-    const muzzleMat = new THREE.MeshStandardMaterial({ color: 0x261d18, roughness: 0.8 });
-    const maneMat = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.9 });
-    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.78 });
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x4b5642, roughness: 0.56, metalness: 0.3 });
-    const crimsonMat = new THREE.MeshStandardMaterial({
-      color: 0xa62c2c,
-      roughness: 0.82,
-      side: THREE.DoubleSide
+    const taillightMat = new THREE.MeshStandardMaterial({
+      color: 0xff3b3b,
+      emissive: 0xd91c1c,
+      emissiveIntensity: 2.2
     });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a84c, roughness: 0.32, metalness: 0.84 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd4dc, roughness: 0.24, metalness: 0.9 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2b79c, roughness: 0.78 });
-    const hoofMat = new THREE.MeshStandardMaterial({ color: 0x191715, roughness: 0.55 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.12, metalness: 0.4 });
-    const glowMat = new THREE.MeshStandardMaterial({
-      color: 0xffebb8,
-      emissive: 0xffa038,
-      emissiveIntensity: 2.6
+    this.redBarMat = new THREE.MeshStandardMaterial({
+      color: 0xff3838,
+      emissive: 0xff1e1e,
+      emissiveIntensity: 3.2
+    });
+    this.blueBarMat = new THREE.MeshStandardMaterial({
+      color: 0x3b9eff,
+      emissive: 0x1c78ff,
+      emissiveIntensity: 3.2
     });
 
-    // Subtle ground lantern aura for night patrols (zero extra PointLight!)
-    this.lanternGlowMat = new THREE.MeshBasicMaterial({
-      color: 0xffb347,
+    // Subtle ground headlight beam pool for night patrols (zero extra PointLights!)
+    this.roadGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xc8e4ff,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
       side: THREE.DoubleSide
     });
-    this.lanternGlowDisk = new THREE.Mesh(new THREE.CircleGeometry(1.25, 16), this.lanternGlowMat);
-    this.lanternGlowDisk.rotation.x = -Math.PI / 2;
-    this.lanternGlowDisk.position.y = 0.06;
-    this.group.add(this.lanternGlowDisk);
+    const roadGlow = new THREE.Mesh(new THREE.CircleGeometry(1.15, 16), this.roadGlowMat);
+    roadGlow.rotation.x = -Math.PI / 2;
+    roadGlow.position.set(0, 0.075, 1.35);
+    roadGlow.scale.set(0.85, 1.45, 1);
+    this.group.add(roadGlow);
 
-    // --- 1. MUSCULAR WAR-HORSE BARREL, CHEST, RUMP & TACK ---
-    this.barrel = new THREE.Group();
-    this.barrel.position.set(0, 0.98, 0);
+    // 1. SUV CHASSIS & TWO-TONE POLICE LIVERY
+    this.bodyGroup = new THREE.Group();
+    this.bodyGroup.position.y = 0.22;
+    this.group.add(this.bodyGroup);
 
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.235, 0.82, 12), coatMat);
-    core.rotation.x = Math.PI / 2;
-    core.castShadow = true;
-    this.barrel.add(core);
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.245, 12, 10), coatMat);
-    chest.position.set(0, 0.03, 0.36);
-    chest.scale.set(0.96, 1.04, 1.06);
-    chest.castShadow = true;
-    this.barrel.add(chest);
-    const rump = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), coatMat);
-    rump.position.set(0, 0.04, -0.36);
-    rump.scale.set(0.98, 1.02, 1.08);
-    rump.castShadow = true;
-    this.barrel.add(rump);
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 1.98), navyMat);
+    lowerBody.position.set(0, 0.26, 0);
+    lowerBody.castShadow = true;
+    this.bodyGroup.add(lowerBody);
 
-    // Contoured draped crimson saddle-cloth hugging the horse barrel + brass border trim!
-    const blanket = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.248, 0.252, 0.44, 14, 1, false, -Math.PI * 0.72, Math.PI * 1.44),
-      crimsonMat
-    );
-    blanket.rotation.x = Math.PI / 2;
-    blanket.rotation.z = Math.PI;
-    blanket.position.set(0, 0.02, -0.02);
-    this.barrel.add(blanket);
-    const bTrimF = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.012, 6, 16, Math.PI * 1.25), goldMat);
-    bTrimF.rotation.z = -Math.PI * 0.125;
-    bTrimF.position.set(0, 0.02, 0.195);
-    this.barrel.add(bTrimF);
-    const bTrimB = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.012, 6, 16, Math.PI * 1.25), goldMat);
-    bTrimB.rotation.z = -Math.PI * 0.125;
-    bTrimB.position.set(0, 0.02, -0.235);
-    this.barrel.add(bTrimB);
+    const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.26, 0.96), whiteMat);
+    doorPanel.position.set(0, 0.28, -0.02);
+    this.bodyGroup.add(doorPanel);
 
-    // Leather girth strap around belly + chest breastplate strap with brass medallion!
-    const girth = new THREE.Mesh(new THREE.TorusGeometry(0.242, 0.016, 6, 18), leatherMat);
-    girth.position.set(0, 0.01, 0.08);
-    this.barrel.add(girth);
-    const breastStrap = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.014, 6, 16), leatherMat);
-    breastStrap.rotation.x = Math.PI / 2 - 0.3;
-    breastStrap.position.set(0, 0.06, 0.39);
-    this.barrel.add(breastStrap);
-    const medal = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.02, 8), goldMat);
-    medal.rotation.x = Math.PI / 2;
-    medal.position.set(0, 0.05, 0.62);
-    this.barrel.add(medal);
+    const badgeStripe = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.84), this.blueBarMat);
+    badgeStripe.position.set(0, 0.26, -0.02);
+    this.bodyGroup.add(badgeStripe);
 
-    // Sculpted Leather Cavalry Saddle (contoured seat, pommel & cantle!)
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.065, 0.36), leatherMat);
-    seat.position.set(0, 0.25, -0.02);
-    this.barrel.add(seat);
-    const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.11, 8), leatherMat);
-    pommel.rotation.x = 0.22;
-    pommel.position.set(0, 0.31, 0.14);
-    this.barrel.add(pommel);
-    const cantle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.065), leatherMat);
-    cantle.rotation.x = -0.22;
-    cantle.position.set(0, 0.32, -0.19);
-    this.barrel.add(cantle);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.36, 1.16), glassMat);
+    cabin.position.set(0, 0.62, -0.14);
+    cabin.castShadow = true;
+    this.bodyGroup.add(cabin);
 
-    // Stirrup Leather Straps & Brass Stirrup Irons on BOTH sides!
-    for (const side of [-1, 1]) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.38, 0.032), leatherMat);
-      strap.position.set(side * 0.248, 0.04, 0.02);
-      this.barrel.add(strap);
-      const stirrup = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.011, 6, 8), goldMat);
-      stirrup.rotation.y = Math.PI / 2;
-      stirrup.position.set(side * 0.252, -0.15, 0.02);
-      this.barrel.add(stirrup);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.07, 1.18), whiteMat);
+    roof.position.set(0, 0.82, -0.14);
+    roof.castShadow = true;
+    this.bodyGroup.add(roof);
+
+    // Front brushed-steel push-bumper
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.14, 0.12), mats.iron);
+    bumper.position.set(0, 0.16, 1.02);
+    this.bodyGroup.add(bumper);
+    for (const px of [-0.26, 0.26]) {
+      const pushBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.08), mats.iron);
+      pushBar.position.set(px, 0.28, 1.04);
+      this.bodyGroup.add(pushBar);
     }
 
-    // Two-segment Flowing Horse Tail
-    this.tail = new THREE.Group();
-    this.tail.position.set(0, 0.12, -0.58);
-    const tUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 0.28, 8), maneMat);
-    tUpper.position.set(0, -0.12, -0.07);
-    tUpper.rotation.x = 0.42;
-    this.tail.add(tUpper);
-    this.tailTip = new THREE.Group();
-    this.tailTip.position.set(0, -0.24, -0.13);
-    const tLower = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.34, 8), maneMat);
-    tLower.position.set(0, -0.16, -0.04);
-    tLower.rotation.x = Math.PI - 0.18;
-    this.tailTip.add(tLower);
-    this.tail.add(this.tailTip);
-    this.barrel.add(this.tail);
+    // Glowing White LED Headlights & Red LED Tail Lights
+    for (const hx of [-0.34, 0.34]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.05), headlightMat);
+      hl.position.set(hx, 0.34, 0.99);
+      this.bodyGroup.add(hl);
 
-    // --- 2. SCULPTED ARCHED NECK, LAYERED MANE, TAPERED HEAD, EARS & BRIDLE ---
-    this.neck = new THREE.Group();
-    this.neck.position.set(0, 0.16, 0.42);
-    const nMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.175, 0.56, 10), coatMat);
-    nMesh.position.set(0, 0.23, 0.14);
-    nMesh.rotation.x = 0.54;
-    nMesh.castShadow = true;
-    this.neck.add(nMesh);
-
-    // Layered mane crest running cleanly down neck ridge
-    for (let mi = 0; mi < 5; mi++) {
-      const mLock = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.095), maneMat);
-      mLock.position.set(0, 0.11 + mi * 0.095, -0.02 + mi * 0.055);
-      mLock.rotation.x = 0.58;
-      this.neck.add(mLock);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.05), taillightMat);
+      tl.position.set(hx, 0.34, -0.99);
+      this.bodyGroup.add(tl);
     }
 
-    // Tapered Equine Head (Cranium + Cheekbones + Narrow Rounded Snout + Nostrils!)
-    const headGrp = new THREE.Group();
-    headGrp.position.set(0, 0.48, 0.27);
-    headGrp.rotation.x = 0.52;
+    // 2. ROOFTOP EMERGENCY RED/BLUE LED LIGHTBAR
+    const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 0.16), mats.iron);
+    barBase.position.set(0, 0.88, 0.02);
+    this.bodyGroup.add(barBase);
+    const redPod = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.14), this.redBarMat);
+    redPod.position.set(-0.18, 0.94, 0.02);
+    this.bodyGroup.add(redPod);
+    const bluePod = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.14), this.blueBarMat);
+    bluePod.position.set(0.18, 0.94, 0.02);
+    this.bodyGroup.add(bluePod);
 
-    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.17, 0.2), coatMat);
-    skull.position.set(0, 0.02, 0.06);
-    headGrp.add(skull);
-    const jawL = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 7), coatMat);
-    jawL.position.set(-0.05, -0.03, 0.02);
-    headGrp.add(jawL);
-    const jawR = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 7), coatMat);
-    jawR.position.set(0.05, -0.03, 0.02);
-    headGrp.add(jawR);
-
-    // Narrow tapered muzzle
-    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.078, 0.24, 9), coatMat);
-    snout.rotation.x = Math.PI / 2;
-    snout.position.set(0, -0.01, 0.23);
-    headGrp.add(snout);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 7), muzzleMat);
-    nose.position.set(0, -0.01, 0.34);
-    headGrp.add(nose);
-
-    // Pointed alert horse ears
-    for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.125, 6), coatMat);
-      ear.position.set(side * 0.065, 0.145, 0.01);
-      ear.rotation.x = 0.22;
-      ear.rotation.z = -side * 0.18;
-      headGrp.add(ear);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), eyeMat);
-      eye.position.set(side * 0.084, 0.045, 0.1);
-      headGrp.add(eye);
-    }
-
-    // Burnished Brass Cavalry Chanfron (forehead armor plate down nose bridge!)
-    const chanfron = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.022, 0.26), goldMat);
-    chanfron.position.set(0, 0.082, 0.17);
-    chanfron.rotation.x = 0.16;
-    headGrp.add(chanfron);
-
-    // Leather Bridle Noseband & Browband + Brass Bit Rings!
-    const noseBand = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.01, 5, 12), leatherMat);
-    noseBand.position.set(0, -0.008, 0.28);
-    headGrp.add(noseBand);
-    const browBand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.018, 0.022), leatherMat);
-    browBand.position.set(0, 0.088, 0.08);
-    headGrp.add(browBand);
-    for (const side of [-1, 1]) {
-      const bit = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.007, 5, 8), goldMat);
-      bit.rotation.y = Math.PI / 2;
-      bit.position.set(side * 0.066, -0.025, 0.3);
-      headGrp.add(bit);
-    }
-    this.neck.add(headGrp);
-    this.barrel.add(this.neck);
-
-    // --- 3. COMPLETE ARTICULATED ARMORED CAVALRY RIDER ---
-    const rider = new THREE.Group();
-    rider.position.set(0, 0.29, -0.02);
-
-    // BOTH Straddling Thighs, Knees & Dark Leather Riding Boots tucked into stirrups!
-    for (const side of [-1, 1]) {
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.3, 8), armorMat);
-      thigh.position.set(side * 0.17, 0.04, 0.05);
-      thigh.rotation.z = side * 0.62;
-      thigh.rotation.x = -0.35;
-      rider.add(thigh);
-      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.044, 0.34, 8), leatherMat);
-      boot.position.set(side * 0.252, -0.18, 0.04);
-      boot.rotation.x = 0.14;
-      rider.add(boot);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.06, 0.16), leatherMat);
-      foot.position.set(side * 0.252, -0.35, 0.08);
-      rider.add(foot);
-    }
-
-    // Armored Cuirass Torso, Leather Cross-Belt, Brass Gorget & Shoulder Pauldrons!
-    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.2), leatherMat);
-    pelvis.position.set(0, 0.09, 0);
-    rider.add(pelvis);
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.135, 0.42, 9), armorMat);
-    torso.position.set(0, 0.34, 0);
-    torso.castShadow = true;
-    rider.add(torso);
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.055, 0.22), leatherMat);
-    belt.position.set(0, 0.18, 0);
-    rider.add(belt);
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.025), goldMat);
-    buckle.position.set(0, 0.18, 0.115);
-    rider.add(buckle);
-    const gorget = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.155, 0.08, 8), goldMat);
-    gorget.position.set(0, 0.56, 0.01);
-    rider.add(gorget);
-    for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), steelMat);
-      pauldron.position.set(side * 0.185, 0.49, 0);
-      pauldron.scale.set(1.0, 0.72, 0.95);
-      rider.add(pauldron);
-    }
-
-    // Two-Layer Draped Flowing Crimson Cavalry Cloak (never a stiff board!)
-    this.capeUpper = new THREE.Group();
-    this.capeUpper.position.set(0, 0.52, -0.1);
-    const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.032), crimsonMat);
-    c1.position.set(0, -0.12, -0.05);
-    c1.rotation.x = 0.28;
-    this.capeUpper.add(c1);
-    this.capeLower = new THREE.Group();
-    this.capeLower.position.set(0, -0.25, -0.1);
-    const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.028), crimsonMat);
-    c2.position.set(0, -0.15, -0.06);
-    c2.rotation.x = 0.36;
-    this.capeLower.add(c2);
-    this.capeUpper.add(this.capeLower);
-    rider.add(this.capeUpper);
-
-    // Rider Head + Sallet Steel Helmet + Angled Visor Brim + Brass Crest & Crimson Plume!
-    const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.112, 10, 8), skinMat);
-    rHead.position.set(0, 0.67, 0.02);
-    rider.add(rHead);
-    const helmDome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6),
-      steelMat
-    );
-    helmDome.position.set(0, 0.69, 0.02);
-    rider.add(helmDome);
-    const helmBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.175, 0.028, 10), steelMat);
-    helmBrim.position.set(0, 0.71, 0.02);
-    helmBrim.rotation.x = 0.14;
-    rider.add(helmBrim);
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.06, 0.2), goldMat);
-    crest.position.set(0, 0.81, 0.01);
-    rider.add(crest);
-    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.24, 7), crimsonMat);
-    plume.rotation.x = -Math.PI * 0.68;
-    plume.position.set(0, 0.82, -0.12);
-    rider.add(plume);
-    this.plume = plume;
-
-    // LEFT ARM + Gauntlet gripping real leather reins!
-    const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.26, 7), armorMat);
-    lUpper.position.set(-0.2, 0.39, 0.09);
-    lUpper.rotation.x = -0.85;
-    lUpper.rotation.z = -0.18;
-    rider.add(lUpper);
-    const lGauntlet = new THREE.Mesh(new THREE.SphereGeometry(0.048, 7, 6), leatherMat);
-    lGauntlet.position.set(-0.14, 0.3, 0.23);
-    rider.add(lGauntlet);
-
-    // Real Leather Reins connecting rider's LEFT gauntlet straight to horse's bridle bit!
-    for (const side of [-1, 1]) {
-      const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.62, 5), leatherMat);
-      rein.position.set(side * 0.09 - 0.03, 0.35, 0.44);
-      rein.rotation.x = Math.PI / 2 - 0.24;
-      rein.rotation.z = side * 0.14;
-      rider.add(rein);
-    }
-
-    // RIGHT ARM + Gauntlet firmly holding Cavalry Lance!
-    const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.26, 7), armorMat);
-    rUpper.position.set(0.21, 0.41, 0.09);
-    rUpper.rotation.x = -0.78;
-    rUpper.rotation.z = 0.12;
-    rider.add(rUpper);
-    const rGauntlet = new THREE.Mesh(new THREE.SphereGeometry(0.048, 7, 6), leatherMat);
-    rGauntlet.position.set(0.24, 0.35, 0.22);
-    rider.add(rGauntlet);
-
-    // Cavalry Lance with Brass Vamplate Handguard, Leaf Spearhead & 3-Segment Rippling Pennant!
-    const lanceGrp = new THREE.Group();
-    lanceGrp.position.set(0.24, 0.35, 0.22);
-    lanceGrp.rotation.x = -0.18;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.025, 1.88, 6), mats.darkTimber);
-    shaft.position.y = 0.56;
-    lanceGrp.add(shaft);
-    const vamplate = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.12, 8), goldMat);
-    vamplate.position.y = 0.06;
-    lanceGrp.add(vamplate);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 4), steelMat);
-    tip.position.y = 1.56;
-    lanceGrp.add(tip);
-
-    // 3-segment waving crimson pennant attached cleanly below spearhead!
-    let prevParent: THREE.Object3D = lanceGrp;
-    for (let si = 0; si < 3; si++) {
-      const segPivot = new THREE.Group();
-      if (si === 0) segPivot.position.set(0, 1.28, -0.02);
-      else segPivot.position.set(0, 0, -0.18);
-      const segH = si === 2 ? 0.12 : si === 1 ? 0.19 : 0.24;
-      const segMesh = new THREE.Mesh(new THREE.BoxGeometry(0.02, segH, 0.19), crimsonMat);
-      segMesh.position.set(0, 0, -0.09);
-      segPivot.add(segMesh);
-      prevParent.add(segPivot);
-      this.flagSegs.push(segPivot);
-      prevParent = segPivot;
-    }
-    rider.add(lanceGrp);
-
-    // Grounded Saddle Pommel Brass Lantern on Iron Bracket Hook (ZERO floating diamonds!)
-    const hook = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.16), mats.iron);
-    hook.position.set(-0.22, 0.2, 0.2);
-    this.barrel.add(hook);
-    this.lanternPivot = new THREE.Group();
-    this.lanternPivot.position.set(-0.22, 0.2, 0.27);
-    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.055, 6), goldMat);
-    lCap.position.y = -0.06;
-    this.lanternPivot.add(lCap);
-    const lGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.11, 6), glowMat);
-    lGlass.position.y = -0.13;
-    this.lanternPivot.add(lGlass);
-    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.03, 6), goldMat);
-    lBase.position.y = -0.195;
-    this.lanternPivot.add(lBase);
-    this.barrel.add(this.lanternPivot);
-
-    this.barrel.add(rider);
-    this.group.add(this.barrel);
-
-    // --- 4. ANATOMICAL 4-LEGGED WAR-HORSE RIG (Rounded Joints, Knee Spheres & Grounded Hooves!) ---
-    const legSpecs: Array<[number, number, number]> = [
-      [-0.145, 0.34, 0], // Front-left
-      [0.145, 0.34, Math.PI], // Front-right
-      [-0.148, -0.36, Math.PI], // Back-left
-      [0.148, -0.36, 0] // Back-right
+    // 3. FOUR SPINNING ALL-TERRAIN ARCTIC TIRES WITH ALLOY RIMS
+    const wheelCoords: Array<[number, number]> = [
+      [-0.49, 0.62],
+      [0.49, 0.62],
+      [-0.49, -0.62],
+      [0.49, -0.62]
     ];
-    for (let li = 0; li < legSpecs.length; li++) {
-      const [lx, lz, phaseOffset] = legSpecs[li];
-      const upper = new THREE.Group();
-      upper.position.set(lx, 0.88, lz);
-      const shoulder = new THREE.Mesh(
-        new THREE.SphereGeometry(li >= 2 ? 0.105 : 0.092, 8, 7),
-        coatMat
-      );
-      upper.add(shoulder);
-      const thigh = new THREE.Mesh(
-        new THREE.CylinderGeometry(li >= 2 ? 0.08 : 0.068, 0.05, 0.42, 8),
-        coatMat
-      );
-      thigh.position.y = -0.21;
-      thigh.castShadow = true;
-      upper.add(thigh);
-
-      const lower = new THREE.Group();
-      lower.position.y = -0.42;
-      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.048, 7, 6), coatMat);
-      lower.add(knee);
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.38, 7), coatMat);
-      shin.position.y = -0.19;
-      lower.add(shin);
-      const fetlock = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 5), maneMat);
-      fetlock.position.y = -0.38;
-      lower.add(fetlock);
-      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.058, 0.085, 8), hoofMat);
-      hoof.position.set(0, -0.42, 0.015);
-      lower.add(hoof);
-
-      upper.add(lower);
-      this.group.add(upper);
-      this.legs.push({ upper, lower, phaseOffset });
+    for (const [wx, wz] of wheelCoords) {
+      const wGroup = new THREE.Group();
+      wGroup.position.set(wx, 0.22, wz);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 14), tireMat);
+      tire.rotation.z = Math.PI / 2;
+      tire.castShadow = true;
+      wGroup.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.17, 8), rimMat);
+      rim.rotation.z = Math.PI / 2;
+      wGroup.add(rim);
+      this.group.add(wGroup);
+      this.wheels.push(wGroup);
     }
 
-    // Clicking or hovering anywhere on the horse/rider selects that real citizen NPC!
+    // Clicking or hovering anywhere on the cruiser selects that real Police Officer NPC!
     this.group.traverse((ch) => {
       ch.userData = { pickType: 'army_rider', citizenId: this.citizenId, armyCampId: this.campId };
     });
@@ -1501,7 +1179,7 @@ export class ArmyPatrolRiderActor {
     this.group.visible = visible;
     if (!visible) return;
 
-    const speed = this.patrolRadius > 35 ? 3.5 : 3.1;
+    const speed = this.patrolRadius > 35 ? 4.4 : 3.8;
     const step = speed * dt;
     this.angle += (step / this.patrolRadius) * this.direction;
     const x = Math.cos(this.angle) * this.patrolRadius;
@@ -1513,32 +1191,16 @@ export class ArmyPatrolRiderActor {
     const tangentZ = Math.cos(this.angle) * this.direction;
     this.group.rotation.y = Math.atan2(tangentX, tangentZ);
 
-    // Distance-synced diagonal 4-beat trot + subtle barrel pitch & sway!
-    this.stridePhase += step * 2.8;
-    const bob = Math.abs(Math.sin(this.stridePhase));
-    this.barrel.position.y = 0.98 + bob * 0.045;
-    this.barrel.rotation.x = Math.sin(this.stridePhase * 2) * 0.025;
-    this.neck.rotation.x = 0.04 + Math.sin(this.stridePhase * 2) * 0.055;
-    this.tail.rotation.z = Math.sin(this.stridePhase * 0.5) * 0.14;
-    this.tailTip.rotation.z = Math.sin(this.stridePhase * 0.5 - 0.6) * 0.18;
-
-    // Flowing cloak, plume, pennant & pommel lantern sway!
-    this.capeUpper.rotation.x = 0.12 + bob * 0.12;
-    this.capeLower.rotation.x = 0.18 + Math.sin(elapsed * 6.5 + this.patrolIndex) * 0.14;
-    this.plume.rotation.z = Math.sin(elapsed * 7.2 + this.patrolIndex) * 0.12;
-    for (let si = 0; si < this.flagSegs.length; si++) {
-      this.flagSegs[si].rotation.y = Math.sin(elapsed * 6.4 - si * 0.85 + this.patrolIndex) * (0.18 + si * 0.08);
+    // Subtle suspension hum & road-synced wheel rotation
+    this.bodyGroup.position.y = 0.22 + Math.sin(elapsed * 18 + this.patrolIndex) * 0.008;
+    for (const w of this.wheels) {
+      w.rotation.x += step / 0.22;
     }
-    this.lanternPivot.rotation.x = Math.sin(this.stridePhase) * 0.14;
-    this.lanternPivot.rotation.z = Math.cos(this.stridePhase * 0.5) * 0.08;
-    this.lanternGlowMat.opacity = Math.max(0.0, nightFactor * 0.28 - 0.02);
 
-    for (let i = 0; i < this.legs.length; i++) {
-      const l = this.legs[i];
-      const lp = this.stridePhase + l.phaseOffset;
-      l.upper.rotation.x = Math.sin(lp) * 0.42;
-      const lift = Math.max(0, Math.cos(lp));
-      l.lower.rotation.x = i >= 2 ? -lift * 0.34 : lift * 0.48;
-    }
+    // Alternating Red/Blue emergency LED lightbar flash!
+    const flash = Math.sin(elapsed * 11.5 + this.patrolIndex * 1.7) > 0;
+    this.redBarMat.emissiveIntensity = flash ? 4.0 : 0.45;
+    this.blueBarMat.emissiveIntensity = flash ? 0.45 : 4.0;
+    this.roadGlowMat.opacity = Math.max(0.0, nightFactor * 0.34 - 0.02);
   }
 }

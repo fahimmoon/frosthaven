@@ -133,7 +133,7 @@ export function createBuildingMaterials(textures: ProceduralTextures): BuildingM
 }
 
 /**
- * Central Frostpunk-inspired Steampunk Heat Furnace at (0, 0, 0)
+ * Modern Architectural City Center & Geothermal Civic Plaza Tower at (0, 0, 0)
  */
 export class FurnaceActor {
   readonly group = new THREE.Group();
@@ -147,114 +147,212 @@ export class FurnaceActor {
   private currentRadius = FURNACE_LEVELS[1].warmRadius;
 
   constructor(mats: BuildingMaterials) {
-    const base1 = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.7, 0.45, 16), mats.concrete);
-    base1.position.y = 0.22;
-    base1.receiveShadow = true;
-    base1.castShadow = true;
-    this.group.add(base1);
+    const glassAtriumMat = new THREE.MeshStandardMaterial({
+      color: 0xffd28a,
+      emissive: 0xff8c2b,
+      emissiveIntensity: 2.2,
+      roughness: 0.22,
+      metalness: 0.15
+    });
+    this.coreMat = glassAtriumMat;
 
-    // Architectural warm LED rim ring encircling the central geothermal base
-    const baseLed = new THREE.Mesh(new THREE.TorusGeometry(4.32, 0.045, 6, 32), mats.ledWarm);
+    const glassRailMat = new THREE.MeshStandardMaterial({
+      color: 0xaad6ee,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.12,
+      metalness: 0.2
+    });
+    const planterGreenMat = new THREE.MeshStandardMaterial({
+      color: 0x2e644b,
+      roughness: 0.85
+    });
+    const clockFaceMat = new THREE.MeshStandardMaterial({
+      color: 0xf7f5f0,
+      emissive: 0xffe8ba,
+      emissiveIntensity: 0.85,
+      roughness: 0.3
+    });
+
+    // 1. TIERED ARCHITECTURAL CIVIC PLAZA PODIUM (fits cleanly inside inner ring road r=7.2)
+    const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(4.85, 5.05, 0.28, 32), mats.concrete);
+    plazaBase.position.y = 0.14;
+    plazaBase.receiveShadow = true;
+    plazaBase.castShadow = true;
+    this.group.add(plazaBase);
+
+    const plazaDeck = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.35, 0.32, 32), mats.darkCladding);
+    plazaDeck.position.y = 0.42;
+    plazaDeck.receiveShadow = true;
+    plazaDeck.castShadow = true;
+    this.group.add(plazaDeck);
+
+    // Warm recessed LED perimeter ring outlining the civic plaza steps
+    const baseLed = new THREE.Mesh(new THREE.TorusGeometry(4.84, 0.045, 6, 48), mats.ledWarm);
     baseLed.rotation.x = Math.PI / 2;
-    baseLed.position.y = 0.45;
+    baseLed.position.y = 0.29;
     this.group.add(baseLed);
 
-    const base2 = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.45, 16), mats.darkCladding);
-    base2.position.y = 0.65;
-    base2.receiveShadow = true;
-    base2.castShadow = true;
-    this.group.add(base2);
-
-    this.coreMat = new THREE.MeshStandardMaterial({
-      color: 0xffa642,
-      emissive: 0xff6b14,
-      emissiveIntensity: 2.8,
-      roughness: 0.35
-    });
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.9, 2.2, 16), this.coreMat);
-    core.position.y = 1.95;
-    this.group.add(core);
-
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.42, 0.42), mats.iron);
-      rib.position.set(Math.cos(a) * 1.95, 1.98, Math.sin(a) * 1.95);
-      rib.rotation.y = -a;
-      rib.castShadow = true;
-      this.group.add(rib);
+    // 4 Grand Entry Staircases aligned with the 4 Diagonal Avenues (45°, 135°, 225°, 315°)
+    for (let i = 0; i < 4; i++) {
+      const a = i * (Math.PI / 2) + Math.PI / 4;
+      const stair = new THREE.Group();
+      stair.rotation.y = -a;
+      const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.2, 1.55), mats.concrete);
+      s1.position.set(4.65, 0.12, 0);
+      stair.add(s1);
+      const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 1.35), mats.concrete);
+      s2.position.set(4.2, 0.22, 0);
+      stair.add(s2);
+      this.group.add(stair);
     }
 
-    for (const by of [1.1, 2.0, 2.95]) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(2.02, 0.12, 8, 24), mats.iron);
-      band.rotation.x = Math.PI / 2;
-      band.position.y = by;
-      band.castShadow = true;
-      this.group.add(band);
+    // 4 Manicured Evergreen Civic Planter Beds + Glowing Bollards between the stairs
+    for (let i = 0; i < 4; i++) {
+      const a = i * (Math.PI / 2);
+      const px = Math.cos(a) * 4.28;
+      const pz = Math.sin(a) * 4.28;
+      const planter = new THREE.Group();
+      planter.position.set(px, 0.28, pz);
+      planter.rotation.y = -a;
+
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 1.52), mats.concrete);
+      box.position.y = 0.17;
+      box.castShadow = true;
+      planter.add(box);
+
+      for (const bz of [-0.46, 0, 0.46]) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), planterGreenMat);
+        bush.scale.set(1.0, 0.85, 1.0);
+        bush.position.set(0, 0.44, bz);
+        planter.add(bush);
+      }
+      this.group.add(planter);
     }
 
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 2.05, 1.55, 16), mats.darkCladding);
-    dome.position.y = 3.82;
-    dome.castShadow = true;
-    this.group.add(dome);
+    // 2. PANORAMIC GLASS-CURTAIN-WALL CIVIC ATRIUM (Ground Floor)
+    const atriumGlass = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.95, 2.4, 24), this.coreMat);
+    atriumGlass.position.y = 1.78;
+    this.group.add(atriumGlass);
 
-    // Subtle cyan diagnostic ring around the modern thermal core crown
-    const diagRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.045, 6, 24), mats.ledCyan);
+    // 12 Brushed-Steel Architectural Curtain-Wall Mullion Fins
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.52, 0.34), mats.iron);
+      fin.position.set(Math.cos(a) * 2.96, 1.8, Math.sin(a) * 2.96);
+      fin.rotation.y = -a;
+      fin.castShadow = true;
+      this.group.add(fin);
+    }
+
+    // Warm Cedar Architectural Soffit & Cantilevered Observation Mezzanine Deck
+    const canopyRing = new THREE.Mesh(new THREE.CylinderGeometry(3.62, 3.52, 0.26, 28), mats.darkCladding);
+    canopyRing.position.y = 3.1;
+    canopyRing.castShadow = true;
+    canopyRing.receiveShadow = true;
+    this.group.add(canopyRing);
+
+    const canopyLed = new THREE.Mesh(new THREE.TorusGeometry(3.54, 0.04, 6, 36), mats.ledWarm);
+    canopyLed.rotation.x = Math.PI / 2;
+    canopyLed.position.y = 2.96;
+    this.group.add(canopyLed);
+
+    // Tempered Glass Observation Balustrade around the Mezzanine Deck
+    const glassBalustrade = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.52, 3.52, 0.56, 28, 1, true),
+      glassRailMat
+    );
+    glassBalustrade.position.y = 3.52;
+    this.group.add(glassBalustrade);
+
+    const handrail = new THREE.Mesh(new THREE.TorusGeometry(3.52, 0.035, 6, 36), mats.iron);
+    handrail.rotation.x = Math.PI / 2;
+    handrail.position.y = 3.8;
+    this.group.add(handrail);
+
+    // 3. UPPER MODERN CITY HALL TOWER & THERMAL CORE SPIRE
+    const upperTower = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.05, 3.6, 8), mats.darkCladding);
+    upperTower.position.y = 5.0;
+    upperTower.castShadow = true;
+    this.group.add(upperTower);
+
+    // 4 Tall Vertical Architectural Glass Slots & Warm Cedar Pilasters on the Tower
+    for (let i = 0; i < 4; i++) {
+      const a = i * (Math.PI / 2) + Math.PI / 4;
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.1, 0.16), this.coreMat);
+      slot.position.set(Math.cos(a) * 1.84, 5.0, Math.sin(a) * 1.84);
+      slot.rotation.y = -a + Math.PI / 2;
+      this.group.add(slot);
+
+      const cedarRib = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.45, 0.22), mats.timber);
+      const ca = i * (Math.PI / 2);
+      cedarRib.position.set(Math.cos(ca) * 1.92, 4.95, Math.sin(ca) * 1.92);
+      cedarRib.rotation.y = -ca;
+      this.group.add(cedarRib);
+    }
+
+    // 4 Illuminated Modern Civic Clock Faces facing all 4 cardinal directions!
+    for (let i = 0; i < 4; i++) {
+      const a = i * (Math.PI / 2);
+      const clock = new THREE.Group();
+      clock.position.set(Math.cos(a) * 1.86, 6.18, Math.sin(a) * 1.86);
+      clock.rotation.y = -a + Math.PI / 2;
+
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.1, 16), mats.brass);
+      bezel.rotation.x = Math.PI / 2;
+      clock.add(bezel);
+
+      const face = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.12, 16), clockFaceMat);
+      face.rotation.x = Math.PI / 2;
+      clock.add(face);
+
+      // Clock hands
+      const hHand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), mats.darkCladding);
+      hHand.position.set(0, 0.08, 0.07);
+      clock.add(hHand);
+      const mHand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.04), mats.darkCladding);
+      mHand.position.set(0.09, 0, 0.07);
+      clock.add(mHand);
+
+      this.group.add(clock);
+    }
+
+    // 4. ARCHITECTURAL SKY-CROWN, CYAN TELEMETRY RING & SUMMIT BEACON SPIRE
+    const crownDeck = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.85, 0.28, 16), mats.concrete);
+    crownDeck.position.y = 6.94;
+    crownDeck.castShadow = true;
+    this.group.add(crownDeck);
+
+    const diagRing = new THREE.Mesh(new THREE.TorusGeometry(2.14, 0.055, 6, 32), mats.ledCyan);
     diagRing.rotation.x = Math.PI / 2;
-    diagRing.position.y = 4.55;
+    diagRing.position.y = 6.94;
     this.group.add(diagRing);
 
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.8, 8), mats.brass);
-      pipe.position.set(Math.cos(a) * 2.28, 2.65, Math.sin(a) * 2.28);
-      pipe.castShadow = true;
-      this.group.add(pipe);
+    const lanternDrum = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 0.9, 12), this.coreMat);
+    lanternDrum.position.y = 7.52;
+    this.group.add(lanternDrum);
 
-      const elbow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 0.24), mats.brass);
-      elbow.position.set(Math.cos(a) * 1.85, 4.42, Math.sin(a) * 1.85);
-      elbow.rotation.y = -a;
-      this.group.add(elbow);
-    }
+    const lanternCap = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.38, 0.48, 12), mats.iron);
+    lanternCap.position.y = 8.2;
+    lanternCap.castShadow = true;
+    this.group.add(lanternCap);
 
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 1.0, 3.0, 10), mats.iron);
-    stack.position.y = 5.95;
-    stack.castShadow = true;
-    this.group.add(stack);
+    // Sleek Architectural Spire & Warm Summit Beacon
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.55, 8), mats.iron);
+    spire.position.y = 9.15;
+    spire.castShadow = true;
+    this.group.add(spire);
 
-    const flange = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.06, 0.22, 10), mats.brass);
-    flange.position.y = 5.2;
-    this.group.add(flange);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), mats.ledWarm);
+    beacon.position.y = 9.96;
+    this.group.add(beacon);
 
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.72, 0.35, 10), mats.iron);
-    crown.position.y = 7.45;
-    this.group.add(crown);
-
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.18, 0.55, 8), mats.iron);
-    cap.position.y = 8.15;
-    cap.castShadow = true;
-    this.group.add(cap);
-
-    const chute = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.15, 1.5), mats.iron);
-    chute.position.set(2.45, 1.05, 0);
-    chute.castShadow = true;
-    this.group.add(chute);
-
-    const coalMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1f24,
-      roughness: 0.6,
-      flatShading: true
-    });
-    const coalHeap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), coalMat);
-    coalHeap.scale.set(1.2, 0.65, 1.2);
-    coalHeap.position.set(3.25, 0.65, 0.4);
-    this.group.add(coalHeap);
-
-    this.fireLight = new THREE.PointLight(0xff8e36, 48, 38, 1.55);
-    this.fireLight.position.set(0, 3.2, 0);
+    this.fireLight = new THREE.PointLight(0xff9b44, 48, 38, 1.55);
+    this.fireLight.position.set(0, 3.6, 0);
     this.group.add(this.fireLight);
 
     this.selectionRing = new THREE.Mesh(
-      new THREE.RingGeometry(4.85, 5.2, 32),
+      new THREE.RingGeometry(5.1, 5.45, 40),
       new THREE.MeshBasicMaterial({
         color: 0xf09d42,
         side: THREE.DoubleSide,

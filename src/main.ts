@@ -586,7 +586,7 @@ function setBuildMode(
   if (mode === 'dorm') {
     elModeBannerText.textContent = 'Tap a radial plot · Dorm house (25 wood)';
   } else if (mode === 'hunter') {
-    elModeBannerText.textContent = "Tap a radial plot · Hunter's lodge (30 wood)";
+    elModeBannerText.textContent = 'Tap a radial plot · Market shop (30 wood)';
   } else if (mode === 'cookhouse') {
     elModeBannerText.textContent = 'Tap a radial plot · Cookhouse (35 wood)';
   } else if (mode === 'sawmill') {
@@ -602,7 +602,7 @@ function setBuildMode(
   } else if (mode === 'refinery') {
     elModeBannerText.textContent = 'Tap a radial plot · Coal refinery (38 wood)';
   } else if (mode === 'army') {
-    elModeBannerText.textContent = 'Tap a radial plot · Army camp (40 wood)';
+    elModeBannerText.textContent = 'Tap a radial plot · Police station (40 wood)';
   } else if (mode === 'prison') {
     elModeBannerText.textContent = 'Tap a radial plot · Prison (36 wood)';
   } else if (mode === 'greenhouse') {
@@ -968,7 +968,7 @@ canvas.addEventListener('pointermove', (ev) => {
   } else if (ud.pickType === 'armycamp' || ud.pickType === 'armycamp_item' || ud.pickType === 'armycamp_beacon') {
     const ac = sim.armyCamps.find((e) => e.id === ud.armyCampId);
     if (ac) {
-      showTooltip(ev, `Army camp · Tier ${ac.tier}`, ac.name, `Security ${sim.getArmyCampSecurity(ac)}% · ${ac.guardsInside} drilling`);
+      showTooltip(ev, `Police station · Tier ${ac.tier}`, ac.name, `Security ${sim.getArmyCampSecurity(ac)}% · ${ac.guardsInside} on duty`);
     }
   } else if (ud.pickType === 'prison' || ud.pickType === 'prison_item' || ud.pickType === 'prison_beacon') {
     const pr = sim.prisons.find((e) => e.id === ud.prisonId);
@@ -1560,8 +1560,8 @@ function renderInspector(force = false): void {
     lastInspectorKey = key;
 
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = 'Central generator';
-    elInspTitle.textContent = 'Arctic Heat Furnace';
+    elInspKicker.textContent = 'Civic geothermal hub';
+    elInspTitle.textContent = 'City Center';
 
     const powerButtons = ([0, 1, 2, 3] as FurnaceLevel[])
       .map(
@@ -1571,7 +1571,7 @@ function renderInspector(force = false): void {
       .join('');
 
     elInspBody.innerHTML = `
-      <p class="insp-desc">Coal-fired boiler keeping the crater habitable. Higher output expands the melted warm zone during storms.</p>
+      <p class="insp-desc">Modern civic hub and geothermal core keeping the city warm and connected. Higher output expands the heated zone during blizzards.</p>
       <div class="stat-grid">
         <div class="stat-cell">
           <div class="stat-k">Heat output</div>
@@ -1639,7 +1639,7 @@ function renderInspector(force = false): void {
     lastInspectorKey = key;
 
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Hunter's lodge · Tier ${lodge.tier} · ${titleCase(lodge.ring)} ring · +${yieldPerHunt} meat/hunt`;
+    elInspKicker.textContent = `Market shop · Tier ${lodge.tier} · ${titleCase(lodge.ring)} ring · +${yieldPerHunt} stock/run`;
     elInspTitle.textContent = lodge.name;
 
     const insideWorkLabel =
@@ -3109,7 +3109,7 @@ function renderInspector(force = false): void {
     lastInspectorKey = key;
 
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Army camp · Tier ${ac.tier} · Security garrison`;
+    elInspKicker.textContent = `Police station · Tier ${ac.tier} · City security`;
     elInspTitle.textContent = ac.name;
     const statsHtml = `
       <div class="stat-grid">
@@ -3676,10 +3676,10 @@ function updateBuildingLabels(): void {
     {
       key: 'furnace',
       x: 0,
-      y: 7.4,
+      y: 9.8,
       z: 0,
       icon: BLDG_ICONS.furnace,
-      text: `Furnace`,
+      text: `City Center`,
       onClick: () => setSelection({ type: 'furnace' })
     }
   ];
@@ -3702,7 +3702,7 @@ function updateBuildingLabels(): void {
       y: 4.9,
       z: l.z,
       icon: BLDG_ICONS.hunter,
-      text: `Hunter`,
+      text: `Market Shop`,
       onClick: () => setSelection({ type: 'hunter', id: l.id })
     });
   }
@@ -3796,7 +3796,7 @@ function updateBuildingLabels(): void {
       y: 5.9,
       z: ac.z,
       icon: BLDG_ICONS.army,
-      text: `Army ${sim.getArmyCampSecurity(ac)}%`,
+      text: `Police ${sim.getArmyCampSecurity(ac)}%`,
       onClick: () => setSelection({ type: 'army', id: ac.id })
     });
   }
@@ -4024,7 +4024,7 @@ btnBuildDorm.addEventListener('click', () => {
 btnBuildHunter.addEventListener('click', () => {
   if (buildMode !== 'hunter' && !sim.canBuildHunterLodge()) {
     pushToast({
-      text: `Need ${BUILD_HUNTER_WOOD_COST} timber to establish a hunter's lodge`,
+      text: `Need ${BUILD_HUNTER_WOOD_COST} timber to open a market shop`,
       tone: 'warn'
     });
     return;
@@ -4105,7 +4105,7 @@ btnBuildRefinery.addEventListener('click', () => {
 
 btnBuildArmy.addEventListener('click', () => {
   if (buildMode !== 'army' && !sim.canBuildArmyCamp()) {
-    pushToast({ text: `Need ${BUILD_ARMY_CAMP_WOOD_COST} timber to establish an army camp`, tone: 'warn' });
+    pushToast({ text: `Need ${BUILD_ARMY_CAMP_WOOD_COST} timber to build a police station`, tone: 'warn' });
     return;
   }
   setBuildMode(buildMode === 'army' ? null : 'army');
