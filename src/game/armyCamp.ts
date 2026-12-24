@@ -1009,7 +1009,7 @@ export class ArmyCampActor {
   }
 }
 
-const PATROL_RADII = [19.2, 30.8, 42.0];
+const PATROL_RADII = [24.8, 40.4, 55.2];
 
 /**
  * Sleek Modern 3D Arctic Police Patrol SUV Cruiser tied directly to a real assigned
@@ -1179,11 +1179,14 @@ export class ArmyPatrolRiderActor {
     this.group.visible = visible;
     if (!visible) return;
 
-    const speed = this.patrolRadius > 35 ? 4.4 : 3.8;
+    const speed = this.patrolRadius > 45 ? 4.8 : 4.1;
     const step = speed * dt;
-    this.angle += (step / this.patrolRadius) * this.direction;
-    const x = Math.cos(this.angle) * this.patrolRadius;
-    const z = Math.sin(this.angle) * this.patrolRadius;
+    // Right-Hand Traffic Lane: offset ±0.58m from center dashed line so cruisers NEVER straddle the center!
+    // Clockwise (+1) right side is inward (-0.58m); counter-clockwise (-1) right side is outward (+0.58m).
+    const laneRadius = this.patrolRadius + (this.direction > 0 ? -0.58 : 0.58);
+    this.angle += (step / laneRadius) * this.direction;
+    const x = Math.cos(this.angle) * laneRadius;
+    const z = Math.sin(this.angle) * laneRadius;
     const y = getTerrainHeight(x, z);
     this.group.position.set(x, y, z);
 

@@ -237,7 +237,7 @@ controls.touches = {
 controls.maxPolarAngle = Math.PI * 0.445;
 controls.minPolarAngle = Math.PI * 0.1;
 controls.minDistance = 5.5;
-controls.maxDistance = 104;
+controls.maxDistance = 128;
 controls.target.copy(DEFAULT_CAM_TARGET);
 controls.update();
 
@@ -4913,8 +4913,8 @@ function animate(): void {
       camera.position.add(panDelta);
       // Keep camera target inside the crater bowl
       const tr = Math.hypot(controls.target.x, controls.target.z);
-      if (tr > 52) {
-        const clampScale = 52 / tr;
+      if (tr > 68) {
+        const clampScale = 68 / tr;
         const clampedX = controls.target.x * clampScale;
         const clampedZ = controls.target.z * clampScale;
         camera.position.x += clampedX - controls.target.x;
@@ -4943,8 +4943,8 @@ function animate(): void {
 
   // Keep touch & mouse panning strictly inside the crater bowl & above ground!
   const targetR = Math.hypot(controls.target.x, controls.target.z);
-  if (targetR > 52) {
-    const clampScale = 52 / targetR;
+  if (targetR > 68) {
+    const clampScale = 68 / targetR;
     const clampedX = controls.target.x * clampScale;
     const clampedZ = controls.target.z * clampScale;
     camera.position.x += clampedX - controls.target.x;

@@ -1913,7 +1913,7 @@ export const FURNACE_LEVELS: Record<FurnaceLevel, FurnaceConfig> = {
     level: 1,
     label: 'LOW',
     heatBonus: 24,
-    warmRadius: 18.5,
+    warmRadius: 23.0,
     coalPerMinute: 4,
     lightIntensity: 48,
     emberRate: 0.45
@@ -1922,7 +1922,7 @@ export const FURNACE_LEVELS: Record<FurnaceLevel, FurnaceConfig> = {
     level: 2,
     label: 'MEDIUM',
     heatBonus: 38,
-    warmRadius: 27.5,
+    warmRadius: 36.5,
     coalPerMinute: 8.5,
     lightIntensity: 82,
     emberRate: 0.85
@@ -1931,7 +1931,7 @@ export const FURNACE_LEVELS: Record<FurnaceLevel, FurnaceConfig> = {
     level: 3,
     label: 'OVERDRIVE',
     heatBonus: 54,
-    warmRadius: 34.5,
+    warmRadius: 52.0,
     coalPerMinute: 15,
     lightIntensity: 130,
     emberRate: 1.6

@@ -407,11 +407,11 @@ export class SettlementSimulation {
   }
 
   private initRadialPlots(): void {
-    // Inner Warm Ring (r = 13.8): clean 1.7m+ clearance to both Inner Blvd (7.2), Middle Circular Path (19.2), and 4 Diagonal Avenues!
+    // Inner Warm Ring (r = 17.6): generous zero-overlap clearance to Inner Blvd (8.4), Middle Ring Road (24.8), & Diagonal Sidewalks!
     const innerCount = 8;
     for (let i = 0; i < innerCount; i++) {
       const angle = (i / innerCount) * Math.PI * 2 + Math.PI / 8;
-      const radius = 13.8;
+      const radius = 17.6;
       this.plots.push({
         id: `inner-${i}`,
         ring: 'inner',
@@ -434,11 +434,11 @@ export class SettlementSimulation {
       });
     }
 
-    // Outer Expansion Ring (r = 25.6): opens straight onto the spacious Middle Circular Path (r = 19.2)!
+    // Outer Expansion Ring (r = 32.8): opens cleanly onto Middle Ring Road (24.8) & clears Outer Ring Road (40.4)!
     const outerCount = 12;
     for (let i = 0; i < outerCount; i++) {
       const angle = (i / outerCount) * Math.PI * 2;
-      const radius = 25.6;
+      const radius = 32.8;
       this.plots.push({
         id: `outer-${i}`,
         ring: 'outer',
@@ -461,11 +461,11 @@ export class SettlementSimulation {
       });
     }
 
-    // 3rd Far Expansion Ring (r = 36.8): 12 extra spacious plots at 0°, 30°, 60°, ... (15°+ clear of ALL 4 diagonal avenues!)
+    // 3rd Far Expansion Ring (r = 48.2): opens cleanly onto Outer Ring Road (40.4) & clears Rim Road (55.2)!
     const farCount = 12;
     for (let i = 0; i < farCount; i++) {
       const angle = (i / farCount) * Math.PI * 2;
-      const radius = 36.8;
+      const radius = 48.2;
       this.plots.push({
         id: `far-${i}`,
         ring: 'outer',

@@ -172,10 +172,11 @@ const LODGE_GEAR_SLOTS: Array<{ x: number; z: number; rotY: number }> = [
   { x: 0.95, z: 0.35, rotY: -Math.PI / 2 } // equipping fur cloak
 ];
 
-// Dedicated crater road network geometry (matches visible roads in environment.ts!)
-const RING_INNER = 7.2;
-const RING_MID = 19.2;
-const RING_OUTER = 30.8;
+// Dedicated paved road + sidewalk network geometry (matches environment.ts!)
+const RING_INNER = 8.4;
+const RING_MID = 24.8;
+const RING_OUTER = 40.4;
+const SIDEWALK_OFFSET = 1.56; // Center of the 0.82m raised concrete sidewalk outside the asphalt lanes!
 const AVENUE_ANGLES = [
   Math.PI * 0.25,
   Math.PI * 0.75,
@@ -195,8 +196,8 @@ function smoothAngle(current: number, target: number, alpha: number): number {
 }
 
 function getNearestRingRadius(r: number): number {
-  if (r < 14.2) return RING_INNER;
-  if (r < 26.8) return RING_MID;
+  if (r < 21.2) return RING_INNER;
+  if (r < 36.6) return RING_MID;
   return RING_OUTER;
 }
 
@@ -207,7 +208,7 @@ function pushArcWaypoints(
   toA: number
 ): void {
   const delta = wrapAngleDelta(fromA, toA);
-  const steps = Math.max(1, Math.ceil(Math.abs(delta) / 0.24));
+  const steps = Math.max(1, Math.ceil(Math.abs(delta) / 0.22));
   for (let i = 1; i <= steps; i++) {
     const a = fromA + (delta * i) / steps;
     pts.push({ x: Math.cos(a) * ringR, z: Math.sin(a) * ringR });
@@ -215,8 +216,8 @@ function pushArcWaypoints(
 }
 
 /**
- * Computes a clean, collision-free path strictly along the settlement's
- * 3 concentric ring roads and 4 diagonal timber boardwalk avenues!
+ * Computes a clean, collision-free pedestrian path strictly along the city's
+ * dedicated raised concrete SIDEWALKS (never walking in the asphalt car lanes!).
  */
 function buildDedicatedRoadPath(
   fromX: number,
@@ -232,46 +233,61 @@ function buildDedicatedRoadPath(
 
   const startRing = getNearestRingRadius(startR);
   const endRing = getNearestRingRadius(endR);
+  const startSwR = startRing + SIDEWALK_OFFSET;
+  const endSwR = endRing + SIDEWALK_OFFSET;
 
-  // 1. Step onto starting ring road along local radial walkway
-  if (Math.abs(startR - startRing) > 0.55) {
-    pts.push({ x: Math.cos(startA) * startRing, z: Math.sin(startA) * startRing });
+  // 1. Step onto starting ring's concrete sidewalk along the building's driveway edge
+  if (Math.abs(startR - startSwR) > 0.55) {
+    pts.push({ x: Math.cos(startA) * startSwR, z: Math.sin(startA) * startSwR });
   }
 
   if (startRing === endRing) {
-    // Same ring: follow the circular ring road cleanly
-    pushArcWaypoints(pts, startRing, startA, endA);
+    // Same ring: follow the outer concrete sidewalk cleanly
+    pushArcWaypoints(pts, startSwR, startA, endA);
   } else {
     // Pick the shortest of the 4 diagonal avenues connecting the rings
     let bestAve = AVENUE_ANGLES[0];
     let bestCost = Infinity;
     for (const ave of AVENUE_ANGLES) {
       const cost =
-        Math.abs(wrapAngleDelta(startA, ave)) * startRing +
-        Math.abs(wrapAngleDelta(ave, endA)) * endRing;
+        Math.abs(wrapAngleDelta(startA, ave)) * startSwR +
+        Math.abs(wrapAngleDelta(ave, endA)) * endSwR;
       if (cost < bestCost) {
         bestCost = cost;
         bestAve = ave;
       }
     }
 
-    // Walk along starting ring to the chosen diagonal avenue
-    pushArcWaypoints(pts, startRing, startA, bestAve);
+    // Determine which side of the diagonal avenue's concrete sidewalk to use (+1.54 or -1.54)
+    const approachDelta = wrapAngleDelta(startA, bestAve);
+    const swSide = approachDelta >= 0 ? -1 : 1;
+    const aveCos = Math.cos(bestAve);
+    const aveSin = Math.sin(bestAve);
+    const perpX = -aveSin * swSide * 1.54;
+    const perpZ = aveCos * swSide * 1.54;
 
-    // Walk straight along the dedicated diagonal avenue between rings
+    // Walk along starting ring's sidewalk to the avenue sidewalk corner
+    const startCornerA = bestAve - (swSide * 1.54) / startSwR;
+    pushArcWaypoints(pts, startSwR, startA, startCornerA);
+
+    // Walk straight along the diagonal avenue's dedicated concrete sidewalk (NEVER in the car lanes!)
     if (
       (startRing === RING_INNER && endRing === RING_OUTER) ||
       (startRing === RING_OUTER && endRing === RING_INNER)
     ) {
-      pts.push({ x: Math.cos(bestAve) * RING_MID, z: Math.sin(bestAve) * RING_MID });
+      pts.push({
+        x: aveCos * (RING_MID + SIDEWALK_OFFSET) + perpX,
+        z: aveSin * (RING_MID + SIDEWALK_OFFSET) + perpZ
+      });
     }
-    pts.push({ x: Math.cos(bestAve) * endRing, z: Math.sin(bestAve) * endRing });
+    pts.push({ x: aveCos * endSwR + perpX, z: aveSin * endSwR + perpZ });
 
-    // Walk along destination ring to the target's radial entrance
-    pushArcWaypoints(pts, endRing, bestAve, endA);
+    // Walk along destination ring's sidewalk to the target's entrance
+    const endCornerA = bestAve - (swSide * 1.54) / endSwR;
+    pushArcWaypoints(pts, endSwR, endCornerA, endA);
   }
 
-  // Final step down the short entrance spoke to exact destination
+  // Final step down the building's short entrance walkway
   pts.push({ x: toX, z: toZ });
   return pts;
 }

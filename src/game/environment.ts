@@ -24,27 +24,27 @@ export function getTerrainHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
   const angle = Math.atan2(z, x);
 
-  // Inner settlement bowl is flat with very subtle snow-drift waves outside furnace pad
-  if (r < 7.2) {
+  // Inner settlement bowl is flat with very subtle snow-drift waves outside City Center pad
+  if (r < 8.4) {
     return 0;
   }
 
   let h = 0;
-  if (r < 47.5) {
-    const t = (r - 7.2) / 40.3;
+  if (r < 61.5) {
+    const t = (r - 8.4) / 53.1;
     const drift =
-      Math.sin(x * 0.16 + z * 0.11) * 0.09 +
-      Math.cos(x * 0.09 - z * 0.18) * 0.07;
+      Math.sin(x * 0.14 + z * 0.1) * 0.08 +
+      Math.cos(x * 0.09 - z * 0.16) * 0.06;
     h = drift * Math.sin(t * Math.PI);
     return h;
   }
 
-  // Outer perimeter shelf & glacial crater cliffs (expanded basin for 32 buildable plots!)
-  const shelfT = Math.min(1, (r - 47.5) / 11);
+  // Outer perimeter shelf & glacial crater cliffs (expanded basin for 32 spacious plots + sidewalks!)
+  const shelfT = Math.min(1, (r - 61.5) / 11);
   h += shelfT * shelfT * 2.8;
 
-  if (r > 55) {
-    const wallT = Math.min(1, (r - 55) / 38);
+  if (r > 69) {
+    const wallT = Math.min(1, (r - 69) / 40);
     const ridgeNoise =
       Math.sin(angle * 7 + 0.5) * 2.8 +
       Math.cos(angle * 13 - 1.2) * 1.6 +
@@ -167,7 +167,7 @@ export class ArcticEnvironment {
     this.sunLight.shadow.mapSize.set(1536, 1536);
     this.sunLight.shadow.camera.near = 5;
     this.sunLight.shadow.camera.far = 165;
-    const d = 56;
+    const d = 72;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -179,9 +179,9 @@ export class ArcticEnvironment {
     this.rimLight.position.set(-36, 22, -30);
     scene.add(this.rimLight);
 
-    // 2. Glacial Crater Terrain (expanded flat bowl for spacious Inner, Middle Road, and Outer Rings)
-    const size = 180;
-    const segs = 144;
+    // 2. Glacial Crater Terrain (expanded flat bowl for spacious Inner, Middle, Outer, & Rim Roads + Sidewalks!)
+    const size = 224;
+    const segs = 160;
     this.terrainGeom = new THREE.PlaneGeometry(size, size, segs, segs);
     this.terrainGeom.rotateX(-Math.PI / 2);
 
@@ -220,28 +220,28 @@ export class ArcticEnvironment {
         tmpColor.lerp(rockCol, slopeFactor * 0.92);
       }
 
-      // Cleared dedicated circular roads:
-      // 1. Inner Furnace Blvd (r=7.2), 2. Middle Circular Path (r=19.2), 3. Outer Blvd (r=30.8), 4. Rim Trail (r=42.0)
-      if (r >= 5.8 && r <= 8.6) {
-        const ringBand = 1 - Math.abs(r - 7.2) / 1.4;
+      // Cleared dedicated circular roads + sidewalks:
+      // 1. Inner Blvd (r=8.4), 2. Middle Ring Road (r=24.8), 3. Outer Blvd (r=40.4), 4. Rim Road (r=55.2)
+      if (r >= 6.4 && r <= 10.4) {
+        const ringBand = 1 - Math.abs(r - 8.4) / 2.0;
         tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(ringBand, 0, 1) * 0.58);
-      } else if (r >= 17.7 && r <= 20.7) {
-        const midBand = 1 - Math.abs(r - 19.2) / 1.5;
+      } else if (r >= 22.8 && r <= 26.8) {
+        const midBand = 1 - Math.abs(r - 24.8) / 2.0;
         tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(midBand, 0, 1) * 0.54);
-      } else if (r >= 29.5 && r <= 32.1) {
-        const outerBand = 1 - Math.abs(r - 30.8) / 1.3;
+      } else if (r >= 38.4 && r <= 42.4) {
+        const outerBand = 1 - Math.abs(r - 40.4) / 2.0;
         tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(outerBand, 0, 1) * 0.5);
-      } else if (r >= 40.9 && r <= 43.1) {
-        const rimBand = 1 - Math.abs(r - 42.0) / 1.1;
+      } else if (r >= 53.3 && r <= 57.1) {
+        const rimBand = 1 - Math.abs(r - 55.2) / 1.9;
         tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(rimBand, 0, 1) * 0.42);
       }
 
       // 4 Clear Diagonal Main Avenues (45°, 135°, 225°, 315°) connecting all 4 circular roads cleanly
-      if (r >= 7.2 && r <= 42.5) {
+      if (r >= 8.4 && r <= 55.8) {
         const aNorm = ((Math.atan2(z, x) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
         const distFromDiag = Math.abs(aNorm - Math.PI / 4) * r;
-        if (distFromDiag < 1.35) {
-          const aveFactor = 1 - distFromDiag / 1.35;
+        if (distFromDiag < 2.1) {
+          const aveFactor = 1 - distFromDiag / 2.1;
           tmpColor.lerp(cPackedRoad, aveFactor * 0.48);
         }
       }
@@ -528,17 +528,23 @@ export class ArcticEnvironment {
       roughness: 0.62
     });
 
-    // 1. CONTINUOUS PAVED MODERN ASPHALT RING ROADS + CONCRETE CURBS + DASHED LANE LINES
-    // Inner Plaza Blvd (r = 7.2), Middle Ring Road (r = 19.2), Outer Ring Road (r = 30.8), Rim Road (r = 42.0)
+    const sidewalkMat = new THREE.MeshStandardMaterial({
+      map: this.textures.concrete,
+      color: 0xc2ccd6,
+      roughness: 0.72
+    });
+
+    // 1. CONTINUOUS 2-LANE PAVED ASPHALT RING ROADS + DEDICATED PEDESTRIAN SIDEWALKS ON BOTH SIDES!
+    // Inner Plaza Blvd (r=8.4), Middle Ring Road (r=24.8), Outer Ring Road (r=40.4), Rim Road (r=55.2)
     const ringSpecs = [
-      { r: 7.2, halfW: 1.05, segs: 72, dashCount: 28, dashMat: laneAmberMat },
-      { r: 19.2, halfW: 1.02, segs: 96, dashCount: 56, dashMat: laneAmberMat },
-      { r: 30.8, halfW: 1.0, segs: 120, dashCount: 84, dashMat: laneWhiteMat },
-      { r: 42.0, halfW: 0.88, segs: 144, dashCount: 96, dashMat: laneWhiteMat }
+      { r: 8.4, halfW: 1.15, swW: 0.82, segs: 80, dashCount: 32, dashMat: laneAmberMat },
+      { r: 24.8, halfW: 1.15, swW: 0.85, segs: 112, dashCount: 72, dashMat: laneAmberMat },
+      { r: 40.4, halfW: 1.15, swW: 0.85, segs: 136, dashCount: 104, dashMat: laneWhiteMat },
+      { r: 55.2, halfW: 1.05, swW: 0.78, segs: 160, dashCount: 128, dashMat: laneWhiteMat }
     ];
 
     for (const spec of ringSpecs) {
-      // Smooth continuous asphalt carriageway
+      // Smooth continuous 2-lane asphalt carriageway (Left Lane & Right Lane!)
       this.group.add(
         this.createTerrainRingRibbon(
           spec.r - spec.halfW,
@@ -549,53 +555,53 @@ export class ArcticEnvironment {
           0.22
         )
       );
-      // Clean concrete curbs sitting just below diagonal avenue asphalt (0.058) for seamless 4-way intersections!
+      // Dedicated raised concrete pedestrian SIDEWALKS along BOTH inner & outer edges of every ring road!
       this.group.add(
         this.createTerrainRingRibbon(
-          spec.r - spec.halfW - 0.16,
+          spec.r - spec.halfW - spec.swW,
           spec.r - spec.halfW,
           spec.segs,
-          0.054,
-          curbMat,
-          0.35
+          0.055,
+          sidewalkMat,
+          0.42
         )
       );
       this.group.add(
         this.createTerrainRingRibbon(
           spec.r + spec.halfW,
-          spec.r + spec.halfW + 0.16,
+          spec.r + spec.halfW + spec.swW,
           spec.segs,
-          0.054,
-          curbMat,
-          0.35
+          0.055,
+          sidewalkMat,
+          0.42
         )
       );
 
-      // Crisp dashed center lane markings
+      // Crisp dashed center lane markings dividing Left & Right driving lanes
       for (let i = 0; i < spec.dashCount; i++) {
         const a = (i / spec.dashCount) * Math.PI * 2;
         const dx = Math.cos(a) * spec.r;
         const dz = Math.sin(a) * spec.r;
         const dy = getTerrainHeight(dx, dz);
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 0.86), spec.dashMat);
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 0.92), spec.dashMat);
         dash.position.set(dx, dy + 0.062, dz);
         dash.rotation.y = -a;
         this.group.add(dash);
       }
     }
 
-    // 2. FOUR CONTINUOUS PAVED DIAGONAL AVENUES (45°, 135°, 225°, 315°) + CROSSWALKS
+    // 2. FOUR CONTINUOUS 2-LANE PAVED DIAGONAL AVENUES + DEDICATED SIDEWALKS ON BOTH SIDES + CROSSWALKS
     const avenueAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
     for (const aveAngle of avenueAngles) {
       this.group.add(
-        this.createTerrainRadialRoad(aveAngle, 7.2, 42.2, 0.94, 48, 0.058, asphaltMat, 0.22)
+        this.createTerrainRadialRoad(aveAngle, 8.4, 55.4, 1.12, 64, 0.058, asphaltMat, 0.22)
       );
 
-      // Curb rails on both sides of the straight avenue segments between ring intersections
+      // Dedicated pedestrian concrete sidewalks running along BOTH sides of every diagonal avenue segment!
       const segRanges: Array<[number, number]> = [
-        [8.4, 18.0],
-        [20.4, 29.6],
-        [32.0, 40.9]
+        [10.4, 22.8],
+        [26.8, 38.4],
+        [42.4, 53.3]
       ];
       for (const [rStart, rEnd] of segRanges) {
         const cos = Math.cos(aveAngle);
@@ -605,39 +611,40 @@ export class ArcticEnvironment {
         const midR = (rStart + rEnd) * 0.5;
         const segLen = rEnd - rStart;
         for (const side of [-1, 1]) {
-          const cx = cos * midR + px * side * 1.02;
-          const cz = sin * midR + pz * side * 1.02;
-          const cy = getTerrainHeight(cx, cz);
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.085, segLen), curbMat);
-          curb.position.set(cx, cy + 0.055, cz);
-          curb.rotation.y = -aveAngle + Math.PI / 2;
-          curb.receiveShadow = true;
-          this.group.add(curb);
+          // Raised 0.82m wide concrete sidewalk slab for NPCs!
+          const sx = cos * midR + px * side * 1.54;
+          const sz = sin * midR + pz * side * 1.54;
+          const sy = getTerrainHeight(sx, sz);
+          const sw = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.08, segLen), sidewalkMat);
+          sw.position.set(sx, sy + 0.052, sz);
+          sw.rotation.y = -aveAngle + Math.PI / 2;
+          sw.receiveShadow = true;
+          this.group.add(sw);
         }
 
-        // Dashed white lane line down center of avenue segment
-        for (let r = rStart + 0.9; r <= rEnd - 0.8; r += 2.15) {
+        // Dashed white center lane line down center of avenue segment
+        for (let r = rStart + 0.9; r <= rEnd - 0.8; r += 2.25) {
           const mx = cos * r;
           const mz = sin * r;
           const my = getTerrainHeight(mx, mz);
-          const dash = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.015, 0.92), laneWhiteMat);
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.015, 0.96), laneWhiteMat);
           dash.position.set(mx, my + 0.068, mz);
           dash.rotation.y = -aveAngle + Math.PI / 2;
           this.group.add(dash);
         }
       }
 
-      // Crisp zebra pedestrian crosswalk stripes at the ring intersections!
-      for (const rCross of [8.55, 17.85, 20.55, 29.45, 32.15]) {
+      // Crisp zebra pedestrian crosswalk stripes connecting sidewalks across the 4-way intersections!
+      for (const rCross of [10.1, 23.1, 26.5, 38.7, 42.1, 53.6]) {
         const cos = Math.cos(aveAngle);
         const sin = Math.sin(aveAngle);
         const px = -sin;
         const pz = cos;
-        for (const offset of [-0.58, -0.2, 0.2, 0.58]) {
+        for (const offset of [-0.72, -0.24, 0.24, 0.72]) {
           const cx = cos * rCross + px * offset;
           const cz = sin * rCross + pz * offset;
           const cy = getTerrainHeight(cx, cz);
-          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.52), laneWhiteMat);
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.014, 0.56), laneWhiteMat);
           stripe.position.set(cx, cy + 0.072, cz);
           stripe.rotation.y = -aveAngle + Math.PI / 2;
           this.group.add(stripe);
@@ -660,15 +667,15 @@ export class ArcticEnvironment {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const post = this.createLanternPost(steelPoleMat, ledWarmMat, true);
-      post.position.set(Math.cos(a) * 8.65, 0, Math.sin(a) * 8.65);
+      post.position.set(Math.cos(a) * 10.6, 0, Math.sin(a) * 10.6);
       post.rotation.y = -a + Math.PI;
       this.group.add(post);
     }
 
     for (const aveAngle of avenueAngles) {
-      for (const rPost of [19.2, 30.8]) {
-        const lx = Math.cos(aveAngle + 0.085) * rPost;
-        const lz = Math.sin(aveAngle + 0.085) * rPost;
+      for (const rPost of [24.8, 40.4]) {
+        const lx = Math.cos(aveAngle + 0.085) * (rPost + 2.1);
+        const lz = Math.sin(aveAngle + 0.085) * (rPost + 2.1);
         const post = this.createLanternPost(steelPoleMat, ledWarmMat, false);
         post.position.set(lx, getTerrainHeight(lx, lz), lz);
         post.rotation.y = -aveAngle;
@@ -698,8 +705,8 @@ export class ArcticEnvironment {
     });
 
     for (const depotAngle of [0.18, Math.PI + 0.18]) {
-      const dx = Math.cos(depotAngle) * 8.95;
-      const dz = Math.sin(depotAngle) * 8.95;
+      const dx = Math.cos(depotAngle) * 11.1;
+      const dz = Math.sin(depotAngle) * 11.1;
       const depot = new THREE.Group();
       depot.position.set(dx, 0, dz);
       depot.rotation.y = -depotAngle;
@@ -770,10 +777,10 @@ export class ArcticEnvironment {
     const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
 
     for (const aveAngle of avenueAngles) {
-      // Pocket plaza tucked cleanly on the outer-left corner of each Middle Ring intersection (r=21.1)
+      // Pocket plaza tucked cleanly on the outer-left corner of each Middle Ring intersection (r=27.2)
       const pAngle = aveAngle - 0.115;
-      const px = Math.cos(pAngle) * 21.15;
-      const pz = Math.sin(pAngle) * 21.15;
+      const px = Math.cos(pAngle) * 27.4;
+      const pz = Math.sin(pAngle) * 27.4;
       const py = getTerrainHeight(px, pz);
       const plaza = new THREE.Group();
       plaza.position.set(px, py, pz);
@@ -815,10 +822,10 @@ export class ArcticEnvironment {
 
       this.group.add(plaza);
 
-      // Sleek Digital Urban Wayfinding Totem at each Outer Ring intersection (r = 32.5)
+      // Sleek Digital Urban Wayfinding Totem at each Outer Ring intersection (r = 42.9)
       const tAngle = aveAngle - 0.07;
-      const tx = Math.cos(tAngle) * 32.55;
-      const tz = Math.sin(tAngle) * 32.55;
+      const tx = Math.cos(tAngle) * 42.9;
+      const tz = Math.sin(tAngle) * 42.9;
       const ty = getTerrainHeight(tx, tz);
       const totem = new THREE.Group();
       totem.position.set(tx, ty, tz);
@@ -905,10 +912,10 @@ export class ArcticEnvironment {
       return (seed - 1) / 2147483646;
     };
 
-    // Snow-laden spruce trees along expanded outer perimeter (r = 48..66)
+    // Snow-laden spruce trees along expanded outer perimeter (r = 62..82)
     for (let i = 0; i < 120; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 48.2 + rand() * 18.0;
+      const radius = 62.2 + rand() * 20.0;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const y = getTerrainHeight(x, z);
@@ -965,7 +972,7 @@ export class ArcticEnvironment {
     // Frozen boulders & jagged glacial ice spires along expanded rim
     for (let i = 0; i < 46; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 47.6 + rand() * 20;
+      const radius = 61.6 + rand() * 20;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const y = getTerrainHeight(x, z);
@@ -1011,12 +1018,12 @@ export class ArcticEnvironment {
     });
 
     const nodeSpecs: Array<{ kind: 'coal' | 'wood'; angle: number; radius: number }> = [
-      { kind: 'coal', angle: 0.45, radius: 44.8 },
-      { kind: 'coal', angle: 2.55, radius: 45.2 },
-      { kind: 'coal', angle: 4.55, radius: 44.8 },
-      { kind: 'wood', angle: 1.5, radius: 45.0 },
-      { kind: 'wood', angle: 3.55, radius: 44.8 },
-      { kind: 'wood', angle: 5.6, radius: 45.0 }
+      { kind: 'coal', angle: 0.45, radius: 59.2 },
+      { kind: 'coal', angle: 2.55, radius: 59.6 },
+      { kind: 'coal', angle: 4.55, radius: 59.2 },
+      { kind: 'wood', angle: 1.5, radius: 59.4 },
+      { kind: 'wood', angle: 3.55, radius: 59.2 },
+      { kind: 'wood', angle: 5.6, radius: 59.4 }
     ];
 
     nodeSpecs.forEach((spec, idx) => {
@@ -1172,9 +1179,9 @@ export class ArcticEnvironment {
       roughness: 0.62
     });
 
-    const ringR = dorm.ring === 'inner' ? 7.2 : dorm.radius > 31 ? 30.8 : 19.2;
-    const startR = ringR + 0.85;
-    const endR = dorm.radius - 3.2;
+    const ringR = dorm.ring === 'inner' ? 8.4 : dorm.radius > 40 ? 40.4 : 24.8;
+    const startR = ringR + 1.9;
+    const endR = dorm.radius - 3.3;
 
     const pathGroup = new THREE.Group();
 

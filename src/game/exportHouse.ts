@@ -16,9 +16,9 @@ export const EXPORT_WORK_SLOTS: Array<{ x: number; z: number; rotY: number }> = 
   { x: 1.85, z: -0.78, rotY: Math.PI } // clerk desk & gold manifest ledger
 ];
 
-const RING_INNER = 7.2;
-const RING_MID = 19.2;
-const RING_OUTER = 30.8;
+const RING_INNER = 8.4;
+const RING_MID = 24.8;
+const RING_OUTER = 40.4;
 const AVENUE_ANGLES = [
   Math.PI * 0.25,
   Math.PI * 0.75,
@@ -227,14 +227,15 @@ export class ExportWagonActor {
     this.exportId = data.id;
 
     // Park cleanly along the road edge outside the Export House front loading dock
-    const ringR = data.ring === 'inner' ? RING_INNER : RING_MID;
-    this.dockPos.set(Math.cos(data.angle) * ringR, 0, Math.sin(data.angle) * ringR);
+    const ringR = data.ring === 'inner' ? RING_INNER : data.radius > 40 ? RING_OUTER : RING_MID;
+    const laneOffset = 0.56; // Right-hand driving lane offset!
+    this.dockPos.set(Math.cos(data.angle) * (ringR + laneOffset), 0, Math.sin(data.angle) * (ringR + laneOffset));
     this.dockYaw = -data.angle;
     this.x = this.dockPos.x;
     this.z = this.dockPos.z;
     this.yaw = this.dockYaw;
 
-    // Smooth dedicated road route along ring road -> nearest diagonal avenue -> past crater rim (r = 58)
+    // Smooth dedicated road route strictly in Right-Hand Traffic Lane -> diagonal avenue -> past crater rim
     let bestAve = AVENUE_ANGLES[0];
     let bestDiff = Infinity;
     for (const ave of AVENUE_ANGLES) {
@@ -245,18 +246,26 @@ export class ExportWagonActor {
       }
     }
     const delta = wrapDelta(data.angle, bestAve);
+    const ringLaneR = ringR + (delta >= 0 ? -laneOffset : laneOffset);
     const arcSteps = Math.max(2, Math.ceil(Math.abs(delta) / 0.16));
     for (let i = 1; i <= arcSteps; i++) {
       const a = data.angle + (delta * i) / arcSteps;
-      this.roadWaypoints.push({ x: Math.cos(a) * ringR, z: Math.sin(a) * ringR });
+      this.roadWaypoints.push({ x: Math.cos(a) * ringLaneR, z: Math.sin(a) * ringLaneR });
     }
+    // Right-hand lane offset heading outward along diagonal avenue
+    const aveCos = Math.cos(bestAve);
+    const aveSin = Math.sin(bestAve);
+    const rLaneX = -aveSin * laneOffset;
+    const rLaneZ = aveCos * laneOffset;
     if (ringR < RING_MID - 1) {
-      this.roadWaypoints.push({ x: Math.cos(bestAve) * RING_MID, z: Math.sin(bestAve) * RING_MID });
+      this.roadWaypoints.push({ x: aveCos * RING_MID + rLaneX, z: aveSin * RING_MID + rLaneZ });
     }
-    this.roadWaypoints.push({ x: Math.cos(bestAve) * RING_OUTER, z: Math.sin(bestAve) * RING_OUTER });
-    this.roadWaypoints.push({ x: Math.cos(bestAve) * 42.0, z: Math.sin(bestAve) * 42.0 });
-    this.roadWaypoints.push({ x: Math.cos(bestAve) * 56, z: Math.sin(bestAve) * 56 });
-    this.roadWaypoints.push({ x: Math.cos(bestAve) * 70, z: Math.sin(bestAve) * 70 });
+    if (ringR < RING_OUTER - 1) {
+      this.roadWaypoints.push({ x: aveCos * RING_OUTER + rLaneX, z: aveSin * RING_OUTER + rLaneZ });
+    }
+    this.roadWaypoints.push({ x: aveCos * 55.2 + rLaneX, z: aveSin * 55.2 + rLaneZ });
+    this.roadWaypoints.push({ x: aveCos * 68 + rLaneX, z: aveSin * 68 + rLaneZ });
+    this.roadWaypoints.push({ x: aveCos * 82 + rLaneX, z: aveSin * 82 + rLaneZ });
 
     this.buildWagonAndHorses(mats);
     const gy = getTerrainHeight(this.x, this.z);

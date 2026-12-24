@@ -50,7 +50,7 @@ export class WildlifeManager {
   }
 
   private spawnCaribou(id: number, angle: number): void {
-    const radius = 33.5 + Math.random() * 7.5;
+    const radius = 58.2 + Math.random() * 6.5;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
 
@@ -151,7 +151,7 @@ export class WildlifeManager {
   private pickWanderPoint(a: WildAnimal): void {
     const curAngle = Math.atan2(a.z, a.x);
     const nextAngle = curAngle + (Math.random() - 0.5) * 0.65;
-    const nextR = 33.2 + Math.random() * 8.2;
+    const nextR = 57.8 + Math.random() * 7.0;
     a.targetX = Math.cos(nextAngle) * nextR;
     a.targetZ = Math.sin(nextAngle) * nextR;
   }
@@ -202,7 +202,7 @@ export class WildlifeManager {
         a.timer -= dt;
         if (a.timer <= 0) {
           const spawnAngle = Math.random() * Math.PI * 2;
-          const spawnR = 35.5 + Math.random() * 6.5;
+          const spawnR = 58.5 + Math.random() * 6.5;
           a.x = Math.cos(spawnAngle) * spawnR;
           a.z = Math.sin(spawnAngle) * spawnR;
           a.mesh.position.set(a.x, getTerrainHeight(a.x, a.z), a.z);
