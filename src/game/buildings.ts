@@ -644,13 +644,78 @@ export class DormActor {
     floorBoard.receiveShadow = true;
     this.shellGroup.add(floorBoard);
 
-    // --- 2. MODERN COMPOSITE & VERTICAL CEDAR EXTERIOR WALLS (ext.walls Lv.1 -> Lv.3) ---
+    // --- 2. MODERN COMPOSITE & VERTICAL CEDAR EXTERIOR WALLS (Back wall split cleanly for Exterior Bathroom Door!) ---
     const outerWallMat = ext.walls >= 2 ? m.darkCladding : m.concrete;
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), outerWallMat);
-    backWall.position.set(0, wallY, -bodyD / 2 + wallT / 2);
-    backWall.castShadow = true;
-    backWall.receiveShadow = true;
-    this.shellGroup.add(backWall);
+    const bathDoorX = 0.05;
+    const bathDoorW = 0.88;
+    const backLeftW = bodyW / 2 + bathDoorX - bathDoorW / 2;
+    const backWallL = new THREE.Mesh(new THREE.BoxGeometry(backLeftW, bodyH, wallT), outerWallMat);
+    backWallL.position.set(-bodyW / 2 + backLeftW / 2, wallY, -bodyD / 2 + wallT / 2);
+    backWallL.castShadow = true;
+    this.shellGroup.add(backWallL);
+
+    const backRightW = bodyW / 2 - bathDoorX - bathDoorW / 2;
+    const backWallR = new THREE.Mesh(new THREE.BoxGeometry(backRightW, bodyH, wallT), outerWallMat);
+    backWallR.position.set(bodyW / 2 - backRightW / 2, wallY, -bodyD / 2 + wallT / 2);
+    backWallR.castShadow = true;
+    this.shellGroup.add(backWallR);
+
+    const backLintel = new THREE.Mesh(new THREE.BoxGeometry(bathDoorW + 0.08, 0.56, wallT), outerWallMat);
+    backLintel.position.set(bathDoorX, floorY + bodyH - 0.28, -bodyD / 2 + wallT / 2);
+    this.shellGroup.add(backLintel);
+
+    // --- 2b. ATTACHED EXTERIOR MODERN BATHROOM ANNEX (protruding cleanly from Back Wall: z = -2.60 .. -3.96!) ---
+    const annexW = 1.92;
+    const annexD = 1.38;
+    const annexH = 2.18;
+    const annexZ = -bodyD / 2 - annexD / 2;
+    const annexPlinth = new THREE.Mesh(new THREE.BoxGeometry(annexW + 0.16, floorY, annexD + 0.16), m.concrete);
+    annexPlinth.position.set(bathDoorX, floorY / 2, annexZ);
+    annexPlinth.castShadow = true;
+    this.shellGroup.add(annexPlinth);
+
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0xdce6ee, roughness: 0.32, metalness: 0.08 });
+    const annexFloor = new THREE.Mesh(new THREE.BoxGeometry(annexW - 0.24, 0.05, annexD - 0.12), tileMat);
+    annexFloor.position.set(bathDoorX, floorY + 0.025, annexZ + 0.04);
+    this.shellGroup.add(annexFloor);
+
+    const annexBack = new THREE.Mesh(new THREE.BoxGeometry(annexW, annexH, 0.16), outerWallMat);
+    annexBack.position.set(bathDoorX, floorY + annexH / 2, -bodyD / 2 - annexD + 0.08);
+    annexBack.castShadow = true;
+    this.shellGroup.add(annexBack);
+    for (const side of [-1, 1]) {
+      const aSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, annexH, annexD), outerWallMat);
+      aSide.position.set(bathDoorX + side * (annexW / 2 - 0.08), floorY + annexH / 2, annexZ);
+      aSide.castShadow = true;
+      this.shellGroup.add(aSide);
+      const aInner = new THREE.Mesh(new THREE.BoxGeometry(0.03, annexH - 0.1, annexD - 0.2), m.plasterWall);
+      aInner.position.set(bathDoorX + side * (annexW / 2 - 0.175), floorY + annexH / 2, annexZ);
+      this.shellGroup.add(aInner);
+    }
+    const aInnerBack = new THREE.Mesh(new THREE.BoxGeometry(annexW - 0.32, annexH - 0.1, 0.03), m.plasterWall);
+    aInnerBack.position.set(bathDoorX, floorY + annexH / 2, -bodyD / 2 - annexD + 0.175);
+    this.shellGroup.add(aInnerBack);
+
+    // Small frosted exterior privacy window on rear bathroom annex wall
+    const bathExtWin = createWindowUnit(0.68, 0.42, m.iron, this.windowMat);
+    bathExtWin.position.set(bathDoorX, floorY + 1.56, -bodyD / 2 - annexD - 0.02);
+    this.shellGroup.add(bathExtWin);
+
+    // Removable Flat Roof Slab on Exterior Bathroom Annex (opens automatically when zoomed in!)
+    const annexRoofSlab = new THREE.Mesh(new THREE.BoxGeometry(annexW + 0.26, 0.18, annexD + 0.26), rSlate);
+    annexRoofSlab.position.set(bathDoorX, floorY + annexH + 0.09, annexZ);
+    annexRoofSlab.castShadow = true;
+    this.roofGroup.add(annexRoofSlab);
+    const annexRoofSnow = new THREE.Mesh(new THREE.BoxGeometry(annexW + 0.14, 0.1, annexD + 0.14), rSnow);
+    annexRoofSnow.position.set(bathDoorX, floorY + annexH + 0.21, annexZ);
+    this.roofGroup.add(annexRoofSnow);
+
+    // Interior Bathroom Door opening cleanly FROM INSIDE the house into the Exterior Bathroom Annex!
+    const bathDoorMat = new THREE.MeshStandardMaterial({ color: 0xeaf2f8, roughness: 0.35 });
+    const bathDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.78, 0.05), bathDoorMat);
+    bathDoor.position.set(bathDoorX - 0.28, floorY + 0.9, -bodyD / 2 - 0.18);
+    bathDoor.rotation.y = 0.65;
+    this.shellGroup.add(bathDoor);
 
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), outerWallMat);
     leftWall.position.set(-bodyW / 2 + wallT / 2, wallY, 0);
@@ -694,10 +759,13 @@ export class DormActor {
     cedarFrontRight.position.set(2.02, wallY, bodyD / 2 + 0.025);
     this.shellGroup.add(cedarFrontRight);
 
-    // Crisp bright architectural white plaster interior wall linings
-    const innerBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW - wallT * 2, bodyH - 0.08, 0.03), m.plasterWall);
-    innerBack.position.set(0, wallY, -bodyD / 2 + wallT + 0.016);
-    this.shellGroup.add(innerBack);
+    // Crisp bright architectural white plaster interior wall linings (back wall split around bathroom doorway!)
+    const innerBackL = new THREE.Mesh(new THREE.BoxGeometry(backLeftW - wallT, bodyH - 0.08, 0.03), m.plasterWall);
+    innerBackL.position.set(-bodyW / 2 + wallT + (backLeftW - wallT) / 2, wallY, -bodyD / 2 + wallT + 0.016);
+    this.shellGroup.add(innerBackL);
+    const innerBackR = new THREE.Mesh(new THREE.BoxGeometry(backRightW - wallT, bodyH - 0.08, 0.03), m.plasterWall);
+    innerBackR.position.set(bodyW / 2 - wallT - (backRightW - wallT) / 2, wallY, -bodyD / 2 + wallT + 0.016);
+    this.shellGroup.add(innerBackR);
 
     const innerLeft = new THREE.Mesh(new THREE.BoxGeometry(0.03, bodyH - 0.08, bodyD - wallT * 2), m.plasterWall);
     innerLeft.position.set(-bodyW / 2 + wallT + 0.016, wallY, 0);
@@ -788,173 +856,179 @@ export class DormActor {
     handle.position.set(doorX + 0.28, floorY + 0.92, bodyD / 2 + 0.05);
     this.shellGroup.add(handle);
 
-    // Panoramic Modern Thermal Windows (tall picture glazing!)
-    const frontWin = createWindowUnit(1.25, 1.24, m.iron, this.windowMat);
-    frontWin.position.set(2.04, 1.56, bodyD / 2 + 0.04);
+    // Panoramic Modern Thermal Windows (positioned clear of carport & rear bathroom annex!)
+    const frontWin = createWindowUnit(1.22, 1.24, m.iron, this.windowMat);
+    frontWin.position.set(2.58, 1.56, bodyD / 2 + 0.04);
     this.shellGroup.add(frontWin);
 
-    const frontWinLeft = createWindowUnit(1.38, 1.24, m.iron, this.windowMat);
-    frontWinLeft.position.set(-1.72, 1.56, bodyD / 2 + 0.04);
-    this.shellGroup.add(frontWinLeft);
+    const backWinL = createWindowUnit(1.28, 1.08, m.iron, this.windowMat);
+    backWinL.position.set(-2.05, 1.58, -bodyD / 2 - 0.02);
+    this.shellGroup.add(backWinL);
 
-    const backWin = createWindowUnit(1.75, 1.12, m.iron, this.windowMat);
-    backWin.position.set(0.1, 1.58, -bodyD / 2 - 0.02);
-    this.shellGroup.add(backWin);
-
-    const leftWin = createWindowUnit(1.35, 1.12, m.iron, this.windowMat);
+    const leftWin = createWindowUnit(1.45, 1.12, m.iron, this.windowMat);
     leftWin.rotation.y = -Math.PI / 2;
     leftWin.position.set(-bodyW / 2 - 0.03, 1.58, 0);
     this.shellGroup.add(leftWin);
 
-    // --- 3. FRONT ARCHITECTURAL CARPORT WITH PARKED FAMILY EV CAR + ENTRY PORCH (strictly inside z <= +3.72!) ---
+    // --- 3. REALISTIC ARCHITECTURAL DRIVE-IN CARPORT (NOSE-OUT EV SUV) + CLEAN ENTRY PORCH ---
     const porchCenterX = doorX;
-    const porchDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.55 : 2.15, 0.34, 0.94),
-      m.concrete
-    );
-    porchDeck.position.set(porchCenterX, 0.2, bodyD / 2 + 0.46);
+    const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.34, 0.96), m.concrete);
+    porchDeck.position.set(porchCenterX, 0.2, bodyD / 2 + 0.48);
     porchDeck.castShadow = true;
     porchDeck.receiveShadow = true;
     this.shellGroup.add(porchDeck);
 
-    const stepLed = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 1.85 : 1.5, 0.04, 0.06),
-      m.ledWarm
-    );
-    stepLed.position.set(porchCenterX, 0.16, bodyD / 2 + 0.95);
+    const stepLed = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.04, 0.06), m.ledWarm);
+    stepLed.position.set(porchCenterX, 0.16, bodyD / 2 + 0.97);
     this.shellGroup.add(stepLed);
 
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 1.95 : 1.56, 0.15, 0.34),
-      m.concrete
-    );
-    step.position.set(porchCenterX, 0.075, bodyD / 2 + 1.04);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.15, 0.38), m.concrete);
+    step.position.set(porchCenterX, 0.075, bodyD / 2 + 1.08);
     step.receiveShadow = true;
     this.shellGroup.add(step);
 
-    const postOffset = ext.porch >= 2 ? 1.12 : 0.94;
     for (const side of [-1, 1]) {
-      const px = porchCenterX + side * postOffset;
-      const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, 0.11), m.iron);
-      pPost.position.set(px, 1.4, bodyD / 2 + 0.88);
+      const px = porchCenterX + side * 0.94;
+      const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.15, 0.1), m.iron);
+      pPost.position.set(px, 1.4, bodyD / 2 + 0.9);
       pPost.castShadow = true;
       this.shellGroup.add(pPost);
     }
 
-    const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.72 : 2.32, 0.14, 1.08),
-      m.darkCladding
-    );
-    awning.position.set(porchCenterX, 2.52, bodyD / 2 + 0.54);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.14, 1.1), m.darkCladding);
+    awning.position.set(porchCenterX, 2.52, bodyD / 2 + 0.56);
     awning.castShadow = true;
     this.shellGroup.add(awning);
 
-    const awningLed = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.1 : 1.7, 0.035, 0.08),
-      m.ledWarm
-    );
-    awningLed.position.set(porchCenterX, 2.44, bodyD / 2 + 0.98);
+    const awningLed = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.035, 0.06), m.ledWarm);
+    awningLed.position.set(porchCenterX, 2.44, bodyD / 2 + 1.04);
     this.shellGroup.add(awningLed);
 
-    const awningSnow = new THREE.Mesh(
-      new THREE.BoxGeometry(ext.porch >= 2 ? 2.68 : 2.28, 0.09, 1.0),
-      m.snowRoof
-    );
-    awningSnow.position.set(porchCenterX, 2.61, bodyD / 2 + 0.54);
+    const awningSnow = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.08, 1.02), m.snowRoof);
+    awningSnow.position.set(porchCenterX, 2.61, bodyD / 2 + 0.56);
     this.shellGroup.add(awningSnow);
 
-    // MODERN FRONT CARPORT (front-left x = -1.78, z = +2.60 .. +3.68) + PARKED FAMILY EV CAR!
-    const cpX = -1.78;
-    const cpZ = bodyD / 2 + 0.56;
-    const cpPad = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.08, 1.14), m.concrete);
+    // REALISTIC ARCHITECTURAL DRIVE-IN CARPORT (x = -1.68, z = +2.60 .. +4.35, facing straight toward the road!)
+    const cpX = -1.68;
+    const cpLen = 1.92;
+    const cpW = 2.02;
+    const cpZ = bodyD / 2 + cpLen / 2;
+
+    // Paved architectural concrete driveway slab with crisp side curb borders
+    const cpPad = new THREE.Mesh(new THREE.BoxGeometry(cpW + 0.18, 0.08, cpLen + 0.16), m.concrete);
     cpPad.position.set(cpX, 0.04, cpZ);
     cpPad.receiveShadow = true;
     this.shellGroup.add(cpPad);
 
-    for (const cpx of [-1.22, 1.22]) {
-      const cpPost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.1, 0.1), m.iron);
-      cpPost.position.set(cpX + cpx, 1.1, bodyD / 2 + 1.04);
-      cpPost.castShadow = true;
-      this.shellGroup.add(cpPost);
+    // 4 Slim Architectural Steel Carport Columns + Side Frosted-Glass Windscreen
+    for (const cpx of [-cpW / 2 + 0.08, cpW / 2 - 0.08]) {
+      for (const cpz of [bodyD / 2 + 0.16, bodyD / 2 + cpLen - 0.1]) {
+        const cpPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.16, 0.11), m.iron);
+        cpPost.position.set(cpX + cpx, 1.12, cpz);
+        cpPost.castShadow = true;
+        this.shellGroup.add(cpPost);
+      }
     }
-    const cpRoof = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.14, 1.18), m.darkCladding);
-    cpRoof.position.set(cpX, 2.18, cpZ);
-    cpRoof.castShadow = true;
-    this.shellGroup.add(cpRoof);
-    const cpCedarSoffit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 1.06), m.timber);
-    cpCedarSoffit.position.set(cpX, 2.09, cpZ);
-    this.shellGroup.add(cpCedarSoffit);
-    const cpLed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.035, 0.05), m.ledWarm);
-    cpLed.position.set(cpX, 2.07, bodyD / 2 + 1.06);
-    this.shellGroup.add(cpLed);
-    const cpSnow = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.08, 1.1), m.snowRoof);
-    cpSnow.position.set(cpX, 2.28, cpZ);
+    const windGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 1.75, cpLen - 0.34),
+      new THREE.MeshStandardMaterial({ color: 0xbce6ff, transparent: true, opacity: 0.3, roughness: 0.12 })
+    );
+    windGlass.position.set(cpX - cpW / 2 + 0.08, 1.04, cpZ);
+    this.shellGroup.add(windGlass);
+
+    // Sculpted Steel-Framed Pergola Carport Roof with Warm Slatted Cedar Ceiling & Recessed LED Strips!
+    const cpFrame = new THREE.Mesh(new THREE.BoxGeometry(cpW + 0.22, 0.14, cpLen + 0.18), m.darkCladding);
+    cpFrame.position.set(cpX, 2.24, cpZ);
+    cpFrame.castShadow = true;
+    this.shellGroup.add(cpFrame);
+    for (let si = 0; si < 6; si++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(cpW - 0.04, 0.05, 0.12), m.timber);
+      slat.position.set(cpX, 2.15, bodyD / 2 + 0.22 + si * 0.29);
+      this.shellGroup.add(slat);
+    }
+    const cpFrontLed = new THREE.Mesh(new THREE.BoxGeometry(cpW - 0.12, 0.04, 0.05), m.ledWarm);
+    cpFrontLed.position.set(cpX, 2.18, bodyD / 2 + cpLen + 0.08);
+    this.shellGroup.add(cpFrontLed);
+    const cpSnow = new THREE.Mesh(new THREE.BoxGeometry(cpW + 0.12, 0.08, cpLen + 0.08), m.snowRoof);
+    cpSnow.position.set(cpX, 2.34, cpZ);
     this.shellGroup.add(cpSnow);
 
-    // Wall-mounted Home EV Charger with glowing cyan indicator
-    const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.12), m.darkCladding);
-    evBox.position.set(cpX + 0.92, 1.18, bodyD / 2 + 0.06);
+    // Wall-mounted Home EV Charger with glowing cyan indicator on rear carport wall
+    const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.38, 0.12), m.darkCladding);
+    evBox.position.set(cpX + 0.62, 1.18, bodyD / 2 + 0.06);
     this.shellGroup.add(evBox);
-    const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.04), m.ledCyan);
-    evLed.position.set(cpX + 0.92, 1.24, bodyD / 2 + 0.12);
+    const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.04), m.ledCyan);
+    evLed.position.set(cpX + 0.62, 1.24, bodyD / 2 + 0.12);
     this.shellGroup.add(evLed);
 
-    // Sculpted Modern Family EV Car parked neatly under the carport!
-    const carPalette = [0x3b5875, 0xc8d2dc, 0x2d4a44, 0x6e3b38, 0x3a404a];
+    // SCULPTED MODERN FAMILY EV SUV PARKED NOSE-OUT FACING THE ROAD (+Z)!
+    const carPalette = [0x2c4b6e, 0xd4dde6, 0x264a42, 0x7a2e2e, 0x353c48];
     const hashNum = this.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
     const carBodyMat = new THREE.MeshStandardMaterial({
       color: carPalette[hashNum % carPalette.length],
-      roughness: 0.28,
-      metalness: 0.58
+      roughness: 0.24,
+      metalness: 0.62
     });
-    const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x1a2c3e, roughness: 0.14, metalness: 0.65 });
+    const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x162638, roughness: 0.12, metalness: 0.68 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0dae4, roughness: 0.22, metalness: 0.88 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xcc1a1a, emissiveIntensity: 1.4 });
 
     const car = new THREE.Group();
-    car.position.set(cpX, 0.08, cpZ + 0.04);
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.34, 0.82), carBodyMat);
-    chassis.position.y = 0.28;
+    car.position.set(cpX, 0.08, cpZ + 0.06);
+    // Lower SUV body (length 1.66 along Z, width 0.92 along X)
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 1.66), carBodyMat);
+    chassis.position.y = 0.32;
     chassis.castShadow = true;
     car.add(chassis);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.3, 0.72), carGlassMat);
-    cabin.position.set(-0.08, 0.58, 0);
+    // Tinted panoramic cabin greenhouse + roof
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.32, 0.96), carGlassMat);
+    cabin.position.set(0, 0.63, -0.14);
     cabin.castShadow = true;
     car.add(cabin);
-    const carRoof = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.05, 0.7), carBodyMat);
-    carRoof.position.set(-0.08, 0.74, 0);
+    const carRoof = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.055, 0.94), carBodyMat);
+    carRoof.position.set(0, 0.8, -0.14);
     car.add(carRoof);
-    for (const wx of [-0.54, 0.54]) {
-      for (const wz of [-0.41, 0.41]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12), tireMat);
-        wheel.rotation.x = Math.PI / 2;
-        wheel.position.set(wx, 0.18, wz);
+    // 4 sculpted tires with brushed-alloy rims
+    for (const wx of [-0.46, 0.46]) {
+      for (const wz of [-0.5, 0.5]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 12), tireMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.2, wz);
         car.add(wheel);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.15, 8), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        rim.position.set(wx, 0.2, wz);
+        car.add(rim);
       }
     }
-    for (const lz of [-0.26, 0.26]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.16), m.ledWarm);
-      hl.position.set(0.89, 0.34, lz);
+    // Glowing white LED headlights facing the street (+Z) & red tail light bar (-Z)!
+    for (const hx of [-0.32, 0.32]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.04), m.ledWarm);
+      hl.position.set(hx, 0.38, 0.835);
       car.add(hl);
     }
+    const tailBar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.04), tailMat);
+    tailBar.position.set(0, 0.4, -0.835);
+    car.add(tailBar);
     this.shellGroup.add(car);
 
     if (ext.porch >= 2) {
-      // Smooth architectural concrete patio apron (strictly inside |x|<=3.68, z in [-2.68, +3.68])
-      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.08, 6.32), m.concrete);
-      apron.position.set(0, 0.03, 0.48);
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.08, 6.2), m.concrete);
+      apron.position.set(0, 0.03, 0.42);
       apron.receiveShadow = true;
       this.shellGroup.add(apron);
     }
 
     if (ext.porch >= 3) {
-      for (const bx of [-3.52, 3.52]) {
-        const bollard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 0.18), m.iron);
-        bollard.position.set(bx, 0.26, 3.55);
+      for (const bx of [-3.42, 3.42]) {
+        const bollard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 0.16), m.iron);
+        bollard.position.set(bx, 0.24, 3.42);
         bollard.castShadow = true;
         this.shellGroup.add(bollard);
 
-        const bGlow = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.1, 0.19), m.ledWarm);
-        bGlow.position.set(bx, 0.44, 3.55);
+        const bGlow = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.09, 0.17), m.ledWarm);
+        bGlow.position.set(bx, 0.4, 3.42);
         this.shellGroup.add(bGlow);
       }
     }
@@ -988,38 +1062,16 @@ export class DormActor {
     };
 
     if (ext.yard >= 2) {
-      addModernBollardLamp(-2.75, bodyD / 2 + 0.92);
+      addModernBollardLamp(-3.32, bodyD / 2 + 0.65);
 
-      // Modern insulated storage locker & cedar planter on left side
-      const locker = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.88, 1.05), m.darkCladding);
-      locker.position.set(-bodyW / 2 - 0.26, 0.46, 0.65);
+      const locker = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.88, 1.05), m.darkCladding);
+      locker.position.set(-bodyW / 2 - 0.22, 0.46, 0.65);
       locker.castShadow = true;
       this.shellGroup.add(locker);
     }
 
     if (ext.yard >= 3) {
-      addModernBollardLamp(2.85, bodyD / 2 + 0.92);
-
-      // Architectural glass-enclosed patio fire-table heater
-      const fireBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.72, 10), m.darkCladding);
-      fireBase.position.set(2.2, 0.36, bodyD / 2 + 0.92);
-      fireBase.castShadow = true;
-      this.shellGroup.add(fireBase);
-
-      const fireCore = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.14, 0.42, 10),
-        new THREE.MeshStandardMaterial({
-          color: 0xffa845,
-          emissive: 0xff6214,
-          emissiveIntensity: 3.0
-        })
-      );
-      fireCore.position.set(2.2, 0.92, bodyD / 2 + 0.92);
-      this.shellGroup.add(fireCore);
-
-      const fireCap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.22, 0.12, 10), m.iron);
-      fireCap.position.set(2.2, 1.18, bodyD / 2 + 0.92);
-      this.shellGroup.add(fireCap);
+      addModernBollardLamp(3.32, bodyD / 2 + 0.65);
     }
 
     // --- 5. REMOVABLE MODERN ARCHITECTURAL MONOPITCH ROOF (ext.roof Lv.1 -> Lv.3) ---
@@ -1305,15 +1357,10 @@ export class DormActor {
     const g = new THREE.Group();
     const darkMetal = this.mats.darkTimber;
     const oakWood = this.mats.timber;
-    const plaster = this.mats.plasterWall;
     const counterMat = new THREE.MeshStandardMaterial({ color: 0xe6e8eb, roughness: 0.35 });
     const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x2e3742, roughness: 0.48 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.8 });
     const potMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.6 });
-    const curtainMat = new THREE.MeshStandardMaterial({
-      color: level === 3 ? 0x3a4d5c : 0xd8d4cc,
-      roughness: 0.92
-    });
 
     // Helper: sleek potted indoor Nordic plant
     const addPlant = (px: number, pz: number, sc = 1) => {
@@ -1377,10 +1424,9 @@ export class DormActor {
     g.add(doormat);
     addPlant(0.18, 2.08, 0.95);
 
-    // --- DEDICATED ENCLOSED MODERN WASHROOM / BATHROOM (Back-Center alcove: x in [-0.45, +1.25], z in [-2.38, -1.08]) ---
+    // --- ATTACHED EXTERIOR MODERN BATHROOM FIXTURES (inside rear annex: x = 0.05, z = -3.28, door opens from inside!) ---
     const bathGroup = new THREE.Group();
-    bathGroup.position.set(0.4, floorY, -1.72);
-    const tileMat = new THREE.MeshStandardMaterial({ color: 0xdce6ee, roughness: 0.32, metalness: 0.08 });
+    bathGroup.position.set(0.05, floorY, -3.28);
     const porcelainMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fb, roughness: 0.22 });
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0dae4, roughness: 0.2, metalness: 0.9 });
     const showerGlassMat = new THREE.MeshStandardMaterial({
@@ -1390,130 +1436,111 @@ export class DormActor {
       roughness: 0.1
     });
 
-    // Ceramic tiled bathroom floor
-    const bathFloor = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.025, 1.28), tileMat);
-    bathFloor.position.y = 0.014;
-    bathGroup.add(bathFloor);
-
-    // Insulated White Partition Walls enclosing the Washroom (left, right, and front with open frosted door!)
-    const bWallL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.84, 1.28), plaster);
-    bWallL.position.set(-0.86, 0.92, 0);
-    bathGroup.add(bWallL);
-    const bWallR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.84, 1.28), plaster);
-    bWallR.position.set(0.86, 0.92, 0);
-    bathGroup.add(bWallR);
-    const bWallFLeft = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.84, 0.08), plaster);
-    bWallFLeft.position.set(-0.38, 0.92, 0.64);
-    bathGroup.add(bWallFLeft);
-    // Frosted glass washroom door slightly ajar
-    const bDoor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.72, 0.05), showerGlassMat);
-    bDoor.position.set(0.46, 0.86, 0.68);
-    bDoor.rotation.y = -0.35;
-    bathGroup.add(bDoor);
-
-    // Glass Walk-In Rain Shower (left side of washroom)
+    // Glass Walk-In Rain Shower (left side of exterior bathroom annex)
     const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.65, 0.72), showerGlassMat);
-    showerGlass.position.set(-0.18, 0.84, -0.24);
+    showerGlass.position.set(-0.2, 0.84, -0.18);
     bathGroup.add(showerGlass);
     const showerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 6), chromeMat);
-    showerPipe.position.set(-0.76, 0.95, -0.32);
+    showerPipe.position.set(-0.76, 0.95, -0.26);
     bathGroup.add(showerPipe);
     const showerHead = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10), chromeMat);
-    showerHead.position.set(-0.56, 1.68, -0.32);
+    showerHead.position.set(-0.56, 1.68, -0.26);
     bathGroup.add(showerHead);
 
     // Modern Porcelain Toilet (center-back)
     const toiletTank = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.56, 0.18), porcelainMat);
-    toiletTank.position.set(0.14, 0.42, -0.46);
+    toiletTank.position.set(0.12, 0.42, -0.44);
     bathGroup.add(toiletTank);
     const toiletBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.34, 10), porcelainMat);
-    toiletBowl.position.set(0.14, 0.18, -0.24);
+    toiletBowl.position.set(0.12, 0.18, -0.22);
     bathGroup.add(toiletBowl);
 
-    // Floating Oak Bathroom Vanity + Ceramic Basin + Illuminated Backlit Mirror (right wall)
+    // Floating Oak Bathroom Vanity + Ceramic Basin + Illuminated Backlit Mirror + Chrome Towel Rack (right wall)
     const vanity = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.68), oakWood);
-    vanity.position.set(0.62, 0.52, -0.16);
+    vanity.position.set(0.58, 0.52, -0.06);
     bathGroup.add(vanity);
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.09, 10), porcelainMat);
-    basin.position.set(0.62, 0.76, -0.16);
+    basin.position.set(0.58, 0.76, -0.06);
     bathGroup.add(basin);
     const mirrorLed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.54, 0.52), this.mats.ledWarm);
-    mirrorLed.position.set(0.8, 1.24, -0.16);
+    mirrorLed.position.set(0.76, 1.24, -0.06);
     bathGroup.add(mirrorLed);
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.46, 0.44), chromeMat);
-    mirror.position.set(0.79, 1.24, -0.16);
+    mirror.position.set(0.75, 1.24, -0.06);
     bathGroup.add(mirror);
     g.add(bathGroup);
 
-    // --- ALWAYS-PRESENT MODERN HOME KITCHEN (Front-Right corner: x = 2.48, z = 1.92) so NPCs cook meals at home! ---
-    const kitchenBase = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.8, 0.62), cabinetMat);
-    kitchenBase.position.set(2.48, floorY + 0.4, 2.0);
+    // --- L-SHAPED DESIGNER MODERN HOME KITCHEN (Front-Right corner: x = 1.9 .. 3.36, z = 0.75 .. 2.36) ---
+    const kitchenBase = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.8, 0.62), cabinetMat);
+    kitchenBase.position.set(2.54, floorY + 0.4, 2.08);
     kitchenBase.castShadow = true;
     g.add(kitchenBase);
-
-    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.66), counterMat);
-    counterTop.position.set(2.48, floorY + 0.83, 2.0);
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.06, 0.66), counterMat);
+    counterTop.position.set(2.54, floorY + 0.83, 2.08);
     g.add(counterTop);
 
-    // Glowing Induction Cooktop Burners + Simmering Stainless Cooking Pot!
-    const cooktop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 0.42), darkMetal);
-    cooktop.position.set(2.14, floorY + 0.87, 2.0);
+    // L-Return Counter along the Right Wall (z = 1.15 .. 1.85)
+    const kReturnBase = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.8, 0.92), cabinetMat);
+    kReturnBase.position.set(3.08, floorY + 0.4, 1.38);
+    g.add(kReturnBase);
+    const kReturnTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.96), counterMat);
+    kReturnTop.position.set(3.08, floorY + 0.83, 1.38);
+    g.add(kReturnTop);
+
+    // 4-Burner Glass Induction Cooktop + Glowing Burners + Simmering Pot + Frying Pan + Stainless Range Hood!
+    const cooktop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.02, 0.44), darkMetal);
+    cooktop.position.set(2.14, floorY + 0.87, 2.08);
     g.add(cooktop);
     const burnerGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.025, 10), this.mats.ledWarm);
-    burnerGlow.position.set(2.04, floorY + 0.875, 1.96);
+    burnerGlow.position.set(2.02, floorY + 0.875, 2.04);
     g.add(burnerGlow);
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.14, 10), chromeMat);
-    pot.position.set(2.04, floorY + 0.95, 1.96);
+    pot.position.set(2.02, floorY + 0.95, 2.04);
     g.add(pot);
+    const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.04, 10), darkMetal);
+    pan.position.set(2.26, floorY + 0.9, 2.12);
+    g.add(pan);
+    const rangeHood = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.22, 0.46), chromeMat);
+    rangeHood.position.set(2.14, floorY + 1.66, 2.12);
+    g.add(rangeHood);
 
-    // Brushed steel sink & gooseneck faucet
-    const sinkBasin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.32), this.mats.iron);
-    sinkBasin.position.set(2.68, floorY + 0.87, 2.0);
+    // Undermount Brushed-Steel Sink & Gooseneck Chrome Faucet on L-Return Counter
+    const sinkBasin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.44), this.mats.iron);
+    sinkBasin.position.set(3.06, floorY + 0.87, 1.42);
     g.add(sinkBasin);
     const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6), chromeMat);
-    faucet.position.set(2.68, floorY + 0.98, 2.16);
+    faucet.position.set(3.26, floorY + 0.98, 1.42);
     g.add(faucet);
 
-    // Tall Brushed-Stainless Family Refrigerator flush against Right Wall!
-    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.66, 0.68), chromeMat);
-    fridge.position.set(3.02, floorY + 0.83, 1.24);
+    // Tall French-Door Stainless Refrigerator tucked cleanly beside the L-Return Counter (z = 0.62)
+    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.72, 0.66), chromeMat);
+    fridge.position.set(3.08, floorY + 0.86, 0.56);
     fridge.castShadow = true;
     g.add(fridge);
     const fridgeScreen = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.16), this.mats.ledCyan);
-    fridgeScreen.position.set(2.7, floorY + 1.18, 1.24);
+    fridgeScreen.position.set(2.77, floorY + 1.2, 0.56);
     g.add(fridgeScreen);
 
-    // Floating upper oak kitchen cabinets + warm LED under-cabinet strip!
-    const upperCab = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.44, 0.34), oakWood);
-    upperCab.position.set(2.48, floorY + 1.66, 2.14);
+    // Floating Upper Oak Cabinets + Warm Under-Cabinet LED Strip!
+    const upperCab = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 0.34), oakWood);
+    upperCab.position.set(2.94, floorY + 1.68, 2.22);
     g.add(upperCab);
-    const underLed = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.025, 0.04), this.mats.ledWarm);
-    underLed.position.set(2.48, floorY + 1.43, 2.06);
+    const underLed = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.025, 0.04), this.mats.ledWarm);
+    underLed.position.set(2.94, floorY + 1.45, 2.14);
     g.add(underLed);
 
     if (level >= 2) {
       // Compact espresso machine on kitchen counter
       const espresso = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.24), darkMetal);
-      espresso.position.set(3.04, floorY + 1.0, 2.02);
+      espresso.position.set(2.94, floorY + 1.0, 2.1);
       g.add(espresso);
       const espressoLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.02), this.mats.ledCyan);
-      espressoLed.position.set(3.04, floorY + 1.08, 1.89);
+      espressoLed.position.set(2.94, floorY + 1.08, 1.97);
       g.add(espressoLed);
 
-      // Minimalist linen drapes on matte-black steel rods
-      const rodBack = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.98, 6), darkMetal);
-      rodBack.rotation.z = Math.PI / 2;
-      rodBack.position.set(0.1, floorY + 1.72, -2.28);
-      g.add(rodBack);
-      for (const cx of [-0.74, 0.94]) {
-        const drape = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.32, 0.07), curtainMat);
-        drape.position.set(cx, floorY + 1.06, -2.28);
-        g.add(drape);
-      }
-
-      // Floating oak display shelf with books
+      // Floating oak display shelf with books flush on expanded Back Wall (z = -2.35)
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.055, 0.26), oakWood);
-      shelf.position.set(-1.9, floorY + 1.66, -2.22);
+      shelf.position.set(-2.2, floorY + 1.68, -2.34);
       g.add(shelf);
       const bookColors = [0x3b5b70, 0xc27a48, 0x416b56, 0xd4c6b0];
       for (let b = 0; b < 4; b++) {
@@ -1521,19 +1548,19 @@ export class DormActor {
           new THREE.BoxGeometry(0.1, 0.22, 0.18),
           new THREE.MeshStandardMaterial({ color: bookColors[b], roughness: 0.82 })
         );
-        book.position.set(-2.32 + b * 0.14, floorY + 1.8, -2.22);
+        book.position.set(-2.62 + b * 0.14, floorY + 1.82, -2.34);
         g.add(book);
       }
-      addPlant(3.05, -0.1, 1.05);
+      addPlant(3.12, -0.25, 1.05);
     }
 
     if (level >= 3) {
-      // Wall-mounted Ultra-Slim Smart Display / Media Panel on Right Wall
-      const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 1.24), darkMetal);
-      tvFrame.position.set(2.85, floorY + 1.36, 0.45);
+      // Wall-mounted Ultra-Slim Smart Display flush on expanded Right Wall (x = 3.36, clear of Fridge!)
+      const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 1.18), darkMetal);
+      tvFrame.position.set(3.36, floorY + 1.44, -0.42);
       g.add(tvFrame);
       const tvScreen = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.64, 1.14),
+        new THREE.BoxGeometry(0.06, 0.64, 1.08),
         new THREE.MeshStandardMaterial({
           color: 0x162433,
           emissive: 0x224c6b,
@@ -1541,21 +1568,13 @@ export class DormActor {
           roughness: 0.18
         })
       );
-      tvScreen.position.set(2.84, floorY + 1.36, 0.45);
+      tvScreen.position.set(3.35, floorY + 1.44, -0.42);
       g.add(tvScreen);
 
-      // Vertical Nordic Cedar Acoustic Slat Accent Wall along left sleeping wing
-      const slatBack = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.78, 3.85), oakWood);
-      slatBack.position.set(-2.85, floorY + 0.92, 0);
+      // Vertical Nordic Cedar Acoustic Slat Accent Wall flush on expanded Left Wall (x = -3.36)
+      const slatBack = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.88, 4.4), oakWood);
+      slatBack.position.set(-3.36, floorY + 0.96, 0);
       g.add(slatBack);
-
-      // Sleek matte-white modern hydronic baseboard heaters along perimeter
-      const radBack = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.26, 0.08), plaster);
-      radBack.position.set(-0.6, floorY + 0.24, -2.01);
-      g.add(radBack);
-      const radRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 2.2), plaster);
-      radRight.position.set(2.82, floorY + 0.24, 0.45);
-      g.add(radRight);
     }
 
     return g;
@@ -1635,7 +1654,7 @@ export class DormActor {
       upperThrow: THREE.Material
     ) => {
       const bay = new THREE.Group();
-      bay.position.set(-1.96, 0, centerZ);
+      bay.position.set(-2.46, 0, centerZ);
       const bedLenX = 1.66;
       const bedWidZ = 1.62;
 
@@ -1760,12 +1779,12 @@ export class DormActor {
     // Floating Oak Bedside Nightstand + Glowing Minimalist Sconce between the two double beds!
     if (level >= 2) {
       const stand = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.44), oakWood);
-      stand.position.set(-2.52, 0.34, -0.02);
+      stand.position.set(-3.02, 0.34, -0.02);
       stand.castShadow = true;
       g.add(stand);
 
       const miniLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.18, 10), this.mats.ledWarm);
-      miniLamp.position.set(-2.52, 0.6, -0.02);
+      miniLamp.position.set(-3.02, 0.6, -0.02);
       g.add(miniLamp);
     }
 
@@ -1774,7 +1793,7 @@ export class DormActor {
 
   private buildStove(level: InteriorLevel, floorY: number): THREE.Group {
     const g = new THREE.Group();
-    g.position.set(2.15, floorY, -1.42);
+    g.position.set(2.58, floorY, -1.78);
 
     const emberMat = new THREE.MeshStandardMaterial({
       color: 0xffa842,
