@@ -580,23 +580,20 @@ export class ArmyCampActor {
     snowRoof.position.set(0, roofY + 0.16, 0);
     this.roofGroup.add(snowRoof);
 
-    // Rooftop Police Helipad Circle + Crisp White "H" Marking on Right Roof Deck!
+    // Clean Modern Rooftop Solar Panel Array on Right Roof Deck (Helipad removed!)
     const rHeliRing = this.cloneRoofMat(policeBlueLed);
-    const heliRing = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.28, 28), rHeliRing);
-    heliRing.rotation.x = -Math.PI / 2;
-    heliRing.position.set(1.45, roofY + 0.23, 0.1);
-    this.roofGroup.add(heliRing);
     const rWhite = this.cloneRoofMat(m.plasterWall);
-    for (const hx of [-0.36, 0.36]) {
-      const hLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 1.02), rWhite);
-      hLeg.position.set(1.45 + hx, roofY + 0.23, 0.1);
-      this.roofGroup.add(hLeg);
+    const rSolar = this.cloneRoofMat(m.solarPanel);
+    for (const sx of [0.85, 2.05]) {
+      for (const sz of [-1.05, 0.85]) {
+        const sPanel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 1.48), rSolar);
+        sPanel.position.set(sx, roofY + 0.28, sz);
+        sPanel.rotation.x = -0.14;
+        this.roofGroup.add(sPanel);
+      }
     }
-    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.16), rWhite);
-    hBar.position.set(1.45, roofY + 0.23, 0.1);
-    this.roofGroup.add(hBar);
 
-    // Illuminated Modern Police HQ Rooftop Parapet Lightbar (Red / Cyan / Blue) + 4 Corner Helipad Strobe Pads!
+    // Illuminated Modern Police HQ Rooftop Parapet Lightbar (Red / Blue)
     const rPoliceRed = this.cloneRoofMat(policeRedLed);
     const parapetF = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.04, 0.34, 0.1), rIron);
     parapetF.position.set(0, roofY + 0.12, roofD / 2);
@@ -607,13 +604,6 @@ export class ArmyCampActor {
     const topLightR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.12), rHeliRing);
     topLightR.position.set(1.05, roofY + 0.32, roofD / 2 + 0.02);
     this.roofGroup.add(topLightR);
-    for (const sx of [-1.25, 1.25]) {
-      for (const sz of [-1.25, 1.25]) {
-        const strobe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.08, 8), rHeliRing);
-        strobe.position.set(1.45 + sx, roofY + 0.25, 0.1 + sz);
-        this.roofGroup.add(strobe);
-      }
-    }
     void rOlive;
 
     // Modern Glass-Walled Rooftop Air-Control & Radar Penthouse (flat modern roof — NO pointed cones!)

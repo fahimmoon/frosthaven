@@ -590,7 +590,7 @@ function setBuildMode(
   } else if (mode === 'cookhouse') {
     elModeBannerText.textContent = 'Tap a radial plot · Burger King (35 wood)';
   } else if (mode === 'sawmill') {
-    elModeBannerText.textContent = 'Tap a radial plot · Sawmill (28 wood)';
+    elModeBannerText.textContent = 'Tap a radial plot · Medical Store (28 wood)';
   } else if (mode === 'carpentry') {
     elModeBannerText.textContent = 'Tap a radial plot · Carpentry (32 wood)';
   } else if (mode === 'export') {
@@ -2118,7 +2118,7 @@ function renderInspector(force = false): void {
     return;
   }
 
-  // 2d. SAWMILL (WOOD-CUTTING HOUSE) INSPECTOR
+  // 2d. MODERN 24/7 MEDICAL STORE / PHARMACY INSPECTOR
   if (selection.type === 'sawmill') {
     const selectedSmId = selection.id;
     const sm = sim.sawmills.find((s) => s.id === selectedSmId);
@@ -2131,69 +2131,60 @@ function renderInspector(force = false): void {
     const isRoofForced = forceOpenRoofBuildingId === sm.id;
     const roofStatus = smActor?.isRoofOpen() ? 'open' : 'auto';
     const assigned = sim.getSawmillAssignedWorkers(sm.id);
-    const maxWorkers = sim.getSawmillMaxWorkers(sm);
-    const yieldPerCut = sim.getSawmillWoodYield(sm);
+    const dayStaff = sim.getSawmillDayWorkers(sm.id);
+    const nightStaff = sim.getSawmillNightWorkers(sm.id);
+    const maxDay = sim.getSawmillMaxWorkers(sm);
+    const maxNight = sim.getSawmillMaxNightWorkers(sm);
+    const is247 = nightStaff.length > 0;
+    const yieldPerBatch = sim.getSawmillWoodYield(sm);
     const availableCount = sim.citizenRoster.filter((c) => c.role !== 'sawyer').length;
 
     const upgSig = SAWMILL_UPGRADE_ORDER.map((k) => sm.upgrades[k]).join('');
-    const wSig = assigned.map((w) => `${w.id}:${w.activity}`).join('|');
-    const key = `sawmill-${sm.id}-${sawmillInspectorTab}-${upgSig}-${sm.storedWood}-${sm.rawLogStock}-${sm.insideCount}-${availableCount}-${roofStatus}-${highlightedSawmillItem ?? ''}-${wSig}`;
+    const wSig = assigned.map((w) => `${w.id}:${w.workShift ?? 'day'}:${w.activity}`).join('|');
+    const key = `sawmill-${sm.id}-${sawmillInspectorTab}-${upgSig}-${sm.storedWood}-${sm.insideCount}-${dayStaff.length}-${nightStaff.length}-${availableCount}-${roofStatus}-${highlightedSawmillItem ?? ''}-${wSig}`;
     if (!force && key === lastInspectorKey) return;
     lastInspectorKey = key;
 
-    const smSize = getFactorySizeSpec(assigned.length, sm.upgrades.sawbench);
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Sawmill · ${smSize.label} · 4 machines · +${yieldPerCut} wood/cut`;
+    elInspKicker.textContent = `Medical store · ${is247 ? 'Open 24/7' : 'Daytime Pharmacy'} · +${yieldPerBatch} packs/cycle`;
     elInspTitle.textContent = sm.name;
 
-    const millRackPct = Math.min(100, Math.round((sm.storedWood / 72) * 100));
-    const rawLogPct = Math.min(100, Math.round((sm.rawLogStock / 6) * 100));
+    const stockPct = Math.min(100, Math.round((sm.storedWood / 72) * 100));
     const statsHtml = `
       <div class="stat-grid">
         <div class="stat-cell">
-          <div class="stat-k">Stored cut wood</div>
+          <div class="stat-k">Medicine stock</div>
           <div class="stat-v warm">${sm.storedWood} / ∞</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Tree logs queued</div>
-          <div class="stat-v" style="font-size:15px;">${sm.rawLogStock} logs</div>
+          <div class="stat-k">Pharmacy hours</div>
+          <div class="stat-v" style="font-size:15px;">${is247 ? '24/7 Open' : 'Daytime'}</div>
         </div>
       </div>
       <div class="room-progress" style="margin-top:8px;">
         <div class="progress-head">
-          <span>Intake log cradle (from trees)</span>
-          <span>${sm.rawLogStock} felled logs</span>
+          <span>Cold-vault & Rx shelf stock</span>
+          <span>${sm.storedWood >= 72 ? 'Fully stocked (∞)' : `${stockPct}% stocked`}</span>
         </div>
-        <div class="progress-track"><div class="progress-fill" style="width:${rawLogPct}%;"></div></div>
-      </div>
-      <div class="room-progress" style="margin-top:6px;">
-        <div class="progress-head">
-          <span>Lumber rack display</span>
-          <span>${sm.storedWood >= 72 ? 'Full rack (∞ overflow)' : `${millRackPct}% stacked`}</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill" style="width:${millRackPct}%;"></div></div>
+        <div class="progress-track"><div class="progress-fill" style="width:${stockPct}%;"></div></div>
       </div>
     `;
 
     const camBtnsHtml = `
       <div class="insp-btn-row">
         <button class="action-btn secondary" id="insp-sm-zoom">
-          <span>Zoom inside mill</span>
+          <span>Zoom inside pharmacy</span>
           <span>Auto roof</span>
         </button>
         <button class="action-btn secondary" id="insp-sm-peek" style="width:auto;">
           <span>${isRoofForced ? 'Show roof' : 'Peek'}</span>
         </button>
       </div>
-      <button class="action-btn" id="btn-burn-sawmill-wood" ${sm.storedWood < 8 ? 'disabled' : ''}>
-        <span>Burn firewood in furnace</span>
-        <span>-8 wood → +${24 + sm.upgrades.splitter * 6} fuel</span>
-      </button>
     `;
 
     const tabsHtml = `
       <div class="insp-tabs" style="grid-template-columns:1fr 1fr;">
-        <button class="insp-tab-btn ${sawmillInspectorTab === 'workers' ? 'active' : ''}" data-stab="workers">Sawyers (${assigned.length}/${maxWorkers})</button>
+        <button class="insp-tab-btn ${sawmillInspectorTab === 'workers' ? 'active' : ''}" data-stab="workers">Staff (${dayStaff.length}D / ${nightStaff.length}N)</button>
         <button class="insp-tab-btn ${sawmillInspectorTab === 'upgrades' ? 'active' : ''}" data-stab="upgrades">Upgrades (T${sm.tier})</button>
       </div>
     `;
@@ -2203,12 +2194,22 @@ function renderInspector(force = false): void {
       const assignBar = `
         <div class="worker-assign-bar">
           <div>
-            <div class="interior-item-label">Assigned sawyers</div>
-            <div class="resident-meta">${assigned.length} of ${maxWorkers} slots · ${availableCount} free citizens</div>
+            <div class="interior-item-label">Day shift pharmacists</div>
+            <div class="resident-meta">${dayStaff.length} of ${maxDay} slots · Rx counter & retail aisles</div>
           </div>
           <div class="worker-assign-btns">
-            <button class="assign-step-btn" id="btn-unassign-sawyer" ${assigned.length <= 0 ? 'disabled' : ''}>−</button>
-            <button class="assign-step-btn add" id="btn-assign-sawyer" ${assigned.length >= maxWorkers || availableCount <= 0 ? 'disabled' : ''}>+ Assign</button>
+            <button class="assign-step-btn" id="btn-unassign-sawyer-day" ${dayStaff.length <= 0 ? 'disabled' : ''}>−</button>
+            <button class="assign-step-btn add" id="btn-assign-sawyer-day" ${dayStaff.length >= maxDay || availableCount <= 0 ? 'disabled' : ''}>+ Day</button>
+          </div>
+        </div>
+        <div class="worker-assign-bar" style="margin-top:6px;">
+          <div>
+            <div class="interior-item-label">Extra night shift (24/7)</div>
+            <div class="resident-meta">${nightStaff.length} of ${maxNight} slots · Night pharmacy, sleep daytime</div>
+          </div>
+          <div class="worker-assign-btns">
+            <button class="assign-step-btn" id="btn-unassign-sawyer-night" ${nightStaff.length <= 0 ? 'disabled' : ''}>−</button>
+            <button class="assign-step-btn add" id="btn-assign-sawyer-night" ${nightStaff.length >= maxNight || availableCount <= 0 ? 'disabled' : ''}>+ Night</button>
           </div>
         </div>
       `;
@@ -2217,7 +2218,7 @@ function renderInspector(force = false): void {
           (w) => `
           <button class="resident-row" data-pick-citizen="${w.id}">
             <div>
-              <div class="resident-name">${w.name}</div>
+              <div class="resident-name">${w.name} <span class="rec-badge" style="margin-left:4px;">${w.workShift === 'night' ? 'Night 24/7' : 'Day Shift'}</span></div>
               <div class="resident-meta">${w.activity}</div>
             </div>
             <div class="resident-status">
@@ -2230,8 +2231,8 @@ function renderInspector(force = false): void {
         .join('');
       tabBody = `
         ${assignBar}
-        <p class="insp-desc">Sawyers fell pine timber, haul raw logs along dedicated roads, and operate the circular sawbench & splitting block indoors. Stored cut wood supplies Carpentry workshops and can be burned in the Furnace.</p>
-        <div class="interior-list">${rows || '<p class="insp-desc">No sawyers assigned yet. Click + Assign above to start cutting wood.</p>'}</div>
+        <p class="insp-desc">Modern Medical Store featuring Rx Dispensing Counter, illuminated medicine shelves, retail gondolas, refrigerated vaccine cooler, health kiosk, and enclosed -2°C cold stockroom. Assign Day & Night Shift staff for 24/7 service!</p>
+        <div class="interior-list">${rows || '<p class="insp-desc">No pharmacists assigned yet. Click + Day or + Night above to open the pharmacy.</p>'}</div>
       `;
     } else {
       const cards = SAWMILL_UPGRADE_ORDER.map((uKey) => {
@@ -2297,11 +2298,17 @@ function renderInspector(force = false): void {
         renderInspector(true);
       }
     });
-    elInspBody.querySelector('#btn-assign-sawyer')?.addEventListener('click', () => {
-      if (sim.assignSawyerToSawmill(sm.id)) renderInspector(true);
+    elInspBody.querySelector('#btn-assign-sawyer-day')?.addEventListener('click', () => {
+      if (sim.assignSawyerToSawmill(sm.id, 'day')) renderInspector(true);
     });
-    elInspBody.querySelector('#btn-unassign-sawyer')?.addEventListener('click', () => {
-      if (sim.unassignSawyerFromSawmill(sm.id)) renderInspector(true);
+    elInspBody.querySelector('#btn-unassign-sawyer-day')?.addEventListener('click', () => {
+      if (sim.unassignSawyerFromSawmill(sm.id, 'day')) renderInspector(true);
+    });
+    elInspBody.querySelector('#btn-assign-sawyer-night')?.addEventListener('click', () => {
+      if (sim.assignSawyerToSawmill(sm.id, 'night')) renderInspector(true);
+    });
+    elInspBody.querySelector('#btn-unassign-sawyer-night')?.addEventListener('click', () => {
+      if (sim.unassignSawyerFromSawmill(sm.id, 'night')) renderInspector(true);
     });
     elInspBody.querySelectorAll<HTMLButtonElement>('[data-pick-citizen]').forEach((btn) => {
       btn.addEventListener('click', () => setSelection({ type: 'citizen', id: Number(btn.dataset.pickCitizen) }));

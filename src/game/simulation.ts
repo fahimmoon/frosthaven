@@ -135,11 +135,11 @@ const EXPORT_HOUSE_NAMES = [
 ];
 
 const SAWMILL_NAMES = [
-  'Pineblade Sawmill',
-  'Timberfall Cutting House',
-  'Frostaxe Lumber Mill',
-  'Sprucecut Timberworks',
-  'Northridge Sawhouse'
+  'GreenCross Medical Store',
+  'CityCare 24/7 Pharmacy',
+  'Nordic MedMart',
+  'Apex Rx Pharmacy',
+  'Central Medical Store'
 ];
 
 const CARPENTRY_NAMES = [
@@ -1134,6 +1134,22 @@ export class SettlementSimulation {
     return this.citizenRoster.filter((c) => c.role === 'sawyer' && c.workplaceId === sawmillId);
   }
 
+  getSawmillDayWorkers(sawmillId: string): CitizenRecord[] {
+    return this.citizenRoster.filter(
+      (c) => c.role === 'sawyer' && c.workplaceId === sawmillId && c.workShift !== 'night'
+    );
+  }
+
+  getSawmillNightWorkers(sawmillId: string): CitizenRecord[] {
+    return this.citizenRoster.filter(
+      (c) => c.role === 'sawyer' && c.workplaceId === sawmillId && c.workShift === 'night'
+    );
+  }
+
+  getSawmillMaxNightWorkers(sm: SawmillData): number {
+    return this.getSawmillMaxWorkers(sm);
+  }
+
   getSawmillWoodYield(sm: SawmillData): number {
     const base =
       SAWMILL_UPGRADES.sawbench.levels[sm.upgrades.sawbench].woodPerCut +
@@ -1208,20 +1224,24 @@ export class SettlementSimulation {
     this.sawmills.push(sm);
     this.recomputeThermalStates();
     this.onToast({
-      text: `Established ${sm.name}. Assign sawyers to cut, split, and store timber with unlimited capacity`,
+      text: `Opened ${sm.name}! Assign Day Shift & Night Shift pharmacists for 24/7 medicine sales`,
       tone: 'success'
     });
     return sm;
   }
 
-  assignSawyerToSawmill(sawmillId: string): boolean {
+  assignSawyerToSawmill(sawmillId: string, shift: 'day' | 'night' = 'day'): boolean {
     const sm = this.sawmills.find((s) => s.id === sawmillId);
     if (!sm) return false;
-    const assigned = this.getSawmillAssignedWorkers(sawmillId);
-    const maxSlots = this.getSawmillMaxWorkers(sm);
-    if (assigned.length >= maxSlots) {
+    const shiftStaff =
+      shift === 'night'
+        ? this.getSawmillNightWorkers(sawmillId)
+        : this.getSawmillDayWorkers(sawmillId);
+    const maxSlots =
+      shift === 'night' ? this.getSawmillMaxNightWorkers(sm) : this.getSawmillMaxWorkers(sm);
+    if (shiftStaff.length >= maxSlots) {
       this.onToast({
-        text: `${sm.name} is at max sawyer capacity (${maxSlots}). Upgrade the sawbench for more slots`,
+        text: `${sm.name} ${shift === 'night' ? 'Night Shift' : 'Day Shift'} is full (${maxSlots})`,
         tone: 'warn'
       });
       return false;
@@ -1230,21 +1250,31 @@ export class SettlementSimulation {
       this.citizenRoster.find((c) => c.role === 'coal_miner' || c.role === 'timber_cutter') ??
       this.citizenRoster.find((c) => c.role !== 'sawyer');
     if (!candidate) {
-      this.onToast({ text: 'No citizens available to assign as sawyer', tone: 'warn' });
+      this.onToast({ text: 'No citizens available to assign as pharmacist', tone: 'warn' });
       return false;
     }
     candidate.role = 'sawyer';
     candidate.workplaceId = sm.id;
-    this.onToast({ text: `Assigned ${candidate.name} to cut wood at ${sm.name}`, tone: 'success' });
+    candidate.workShift = shift;
+    this.onToast({
+      text: `Assigned ${candidate.name} to ${sm.name} (${shift === 'night' ? 'Night Shift · 24/7' : 'Day Shift'})`,
+      tone: 'success'
+    });
     return true;
   }
 
-  unassignSawyerFromSawmill(sawmillId: string): boolean {
-    const assigned = this.getSawmillAssignedWorkers(sawmillId);
+  unassignSawyerFromSawmill(sawmillId: string, shift?: 'day' | 'night'): boolean {
+    const assigned =
+      shift === 'night'
+        ? this.getSawmillNightWorkers(sawmillId)
+        : shift === 'day'
+          ? this.getSawmillDayWorkers(sawmillId)
+          : this.getSawmillAssignedWorkers(sawmillId);
     if (assigned.length === 0) return false;
     const w = assigned[assigned.length - 1];
     w.role = w.id % 2 === 1 ? 'coal_miner' : 'timber_cutter';
     w.workplaceId = null;
+    w.workShift = undefined;
     this.onToast({
       text: `Reassigned ${w.name} back to ${w.role === 'coal_miner' ? 'coal mining' : 'timber cutting'}`,
       tone: 'info'

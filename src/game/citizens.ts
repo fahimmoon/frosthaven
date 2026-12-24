@@ -1327,20 +1327,22 @@ export class CitizenManager {
       // Toggle role workwear
       c.chefHatMesh.visible = rec.role === 'cook';
       c.apronMesh.visible = rec.role === 'cook';
-      c.craftApronMesh.visible = rec.role === 'sawyer' || rec.role === 'carpenter';
+      c.craftApronMesh.visible = rec.role === 'carpenter';
       c.merchantApronMesh.visible = rec.role === 'exporter';
-      c.doctorCoatMesh.visible = rec.role === 'doctor';
+      c.doctorCoatMesh.visible = rec.role === 'doctor' || rec.role === 'sawyer';
       c.soldierArmorMesh.visible = rec.role === 'soldier';
       c.wardenCoatMesh.visible = rec.role === 'jailer';
       c.farmerApronMesh.visible = rec.role === 'farmer';
 
-      // 24/7 Shift (Burger King & Hospital ER) & Citizen Free Dining Choice Rules:
-      // - Night-Shift crew (Burger King & Hospital ER Doctors) work Evening & Bedtime (24/7!) and sleep at Home during Daytime!
+      // 24/7 Shift (Burger King, Hospital ER & Medical Store) & Citizen Free Dining Choice Rules:
+      // - Night-Shift crew (Burger King, Hospital ER Doctors & Medical Store Pharmacists) work Evening & Bedtime (24/7!) and sleep at Home during Daytime!
       // - Day-Shift BK crew work Daytime, eat Lunch/Dinner RIGHT AT BURGER KING (never go home), and rest at Night!
       // - All other citizens choose freely between dining at Burger King or eating at Home during Lunch/Dinner!
       const isBkEmployee = rec.role === 'cook' && assignedCookhouse !== null;
       const isHospitalDoctor = rec.role === 'doctor' && assignedHospital !== null;
-      const isNightShiftWorker = (isBkEmployee || isHospitalDoctor) && rec.workShift === 'night';
+      const isPharmacyStaff = rec.role === 'sawyer' && assignedSawmill !== null;
+      const isNightShiftWorker =
+        (isBkEmployee || isHospitalDoctor || isPharmacyStaff) && rec.workShift === 'night';
       const prefersBurgerKing =
         cookhouses.length > 0 &&
         (isBkEmployee || (rec.id * 5 + (schedulePhase === 'dinner' ? 3 : 0)) % 2 === 0);
@@ -1475,7 +1477,9 @@ export class CitizenManager {
           this.setPathTo(c, cDoor.x, cDoor.z);
           c.state = 'to_cookhouse_work';
         } else if (rec.role === 'sawyer' && assignedSawmill) {
-          this.dispatchSawyerToForest(c, resourceNodes);
+          const smDoor = this.getBuildingDoorWorldPos(assignedSawmill);
+          this.setPathTo(c, smDoor.x, smDoor.z);
+          c.state = 'hauling_logs_mill'; // Walk straight into Medical Store pharmacy!
         } else if (rec.role === 'carpenter' && assignedCarpentry) {
           const cpDoor = this.getBuildingDoorWorldPos(assignedCarpentry);
           this.setPathTo(c, cpDoor.x, cpDoor.z);
@@ -2162,13 +2166,20 @@ export class CitizenManager {
         continue;
       }
 
-      // --- 2e. SAWYERS VISIBLY SAWING & SPLITTING TIMBER INSIDE THE SAWMILL ---
+      // --- 2e. MEDICAL STORE PHARMACISTS DISPENSING MEDICINE & RESTOCKING SHELVES ---
       if (c.state === 'sawing_indoor' && assignedSawmill) {
         const millSlotIdx = assignedSawmill.insideCount;
         assignedSawmill.insideCount += 1;
         rec.isInside = true;
         rec.isSleeping = false;
-        rec.activity = millSlotIdx % 2 === 0 ? 'Sawing planks at circular saw' : 'Splitting firewood at block';
+        const pharmLabels = [
+          'Dispensing prescriptions at Rx counter',
+          'Sorting medicine bottles on Rx shelves',
+          'Restocking retail pharmacy gondolas',
+          'Checking vaccines in -2°C cold vault'
+        ];
+        const rotIdx = (millSlotIdx + Math.floor(elapsed / 8.0)) % pharmLabels.length;
+        rec.activity = pharmLabels[rotIdx];
 
         const roofOpen = assignedSawmillActor ? assignedSawmillActor.isRoofOpen() : false;
         c.mesh.visible = roofOpen;
@@ -2179,6 +2190,7 @@ export class CitizenManager {
         c.spearMesh.visible = false;
         c.cleaverMesh.visible = false;
         c.ladleMesh.visible = false;
+        c.axeMesh.visible = false;
         c.malletMesh.visible = false;
         c.tuckedQuilt.visible = false;
         c.sleepSprite.visible = false;
@@ -2187,29 +2199,22 @@ export class CitizenManager {
         let arrived = true;
         if (assignedSawmillActor) {
           const assignedN = sawmillAssignedCounts.get(assignedSawmill.id) ?? 1;
-          const slot = getSawmillWorkSlot(millSlotIdx, assignedN, assignedSawmill.upgrades.sawbench);
+          const slot = getSawmillWorkSlot(rotIdx, assignedN, assignedSawmill.upgrades.sawbench);
           arrived = this.advanceIndoorWalk(c, slot.x, slot.z, slot.rotY, assignedSawmillActor.group, dt);
         }
-        c.furnitureCarryMesh.visible = false;
-        c.axeMesh.visible = arrived;
 
         if (arrived) {
           c.bodyGroup.rotation.set(0, 0, 0);
           c.bodyGroup.position.set(0, 0, 0);
-          const sawMotion = Math.sin(elapsed * 8.5 + c.id);
-          c.rightArm.rotation.x = 0.9 + sawMotion * 0.52;
-          c.leftArm.rotation.x = 0.72 - sawMotion * 0.25;
-          c.axeMesh.rotation.x = 0.8 + sawMotion * 0.55;
+          const wave = Math.sin(elapsed * 5.4 + c.id);
+          c.rightArm.rotation.x = 0.78 + wave * 0.3;
+          c.leftArm.rotation.x = 0.65 - wave * 0.16;
           c.waitTimer -= dt;
         }
 
         if (arrived && c.waitTimer <= 0) {
           onSawmillCut(assignedSawmill.id, rec.id);
-          const smDoor = this.getBuildingDoorWorldPos(assignedSawmill);
-          c.x = smDoor.x;
-          c.z = smDoor.z;
-          c.axeMesh.visible = false;
-          this.dispatchSawyerToForest(c, resourceNodes);
+          c.waitTimer = 5.2;
         }
         continue;
       }
