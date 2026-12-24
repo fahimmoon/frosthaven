@@ -395,7 +395,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new DormActor(dorm, buildingMats);
       dormActors.set(dorm.id, actor);
       dormGroup.add(actor.group);
-      env.ensureDormWalkway(dorm);
+      env.ensureDormWalkway(dorm, 'dorm');
     }
   }
   for (const lodge of sim.hunterLodges) {
@@ -403,7 +403,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new HunterLodgeActor(lodge, buildingMats);
       hunterActors.set(lodge.id, actor);
       hunterGroup.add(actor.group);
-      env.ensureDormWalkway(lodge);
+      env.ensureDormWalkway(lodge, 'shop');
     }
   }
   for (const ch of sim.cookhouses) {
@@ -411,7 +411,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CookhouseActor(ch, buildingMats, sim.citizens);
       cookhouseActors.set(ch.id, actor);
       cookhouseGroup.add(actor.group);
-      env.ensureDormWalkway(ch);
+      env.ensureDormWalkway(ch, 'shop');
     }
   }
   for (const sm of sim.sawmills) {
@@ -419,7 +419,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new SawmillActor(sm, buildingMats, sim.getSawmillAssignedWorkers(sm.id).length);
       sawmillActors.set(sm.id, actor);
       sawmillGroup.add(actor.group);
-      env.ensureDormWalkway(sm);
+      env.ensureDormWalkway(sm, 'industrial');
     }
   }
   for (const cp of sim.carpentries) {
@@ -427,7 +427,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CarpentryActor(cp, buildingMats, sim.getCarpentryAssignedWorkers(cp.id).length);
       carpentryActors.set(cp.id, actor);
       carpentryGroup.add(actor.group);
-      env.ensureDormWalkway(cp);
+      env.ensureDormWalkway(cp, 'industrial');
     }
   }
   for (const eh of sim.exportHouses) {
@@ -438,7 +438,7 @@ function syncDormActorsAndEnvironment(): void {
       const wagon = new ExportWagonActor(eh, buildingMats);
       exportWagons.set(eh.id, wagon);
       wagonGroup.add(wagon.group);
-      env.ensureDormWalkway(eh);
+      env.ensureDormWalkway(eh, 'industrial');
     }
   }
   for (const h of sim.hospitals) {
@@ -446,7 +446,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new HospitalActor(h, buildingMats);
       hospitalActors.set(h.id, actor);
       hospitalGroup.add(actor.group);
-      env.ensureDormWalkway(h);
+      env.ensureDormWalkway(h, 'civic');
     }
   }
   for (const cm of sim.coalMines) {
@@ -454,7 +454,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CoalMineActor(cm, buildingMats);
       coalMineActors.set(cm.id, actor);
       coalMineGroup.add(actor.group);
-      env.ensureDormWalkway(cm);
+      env.ensureDormWalkway(cm, 'industrial');
     }
   }
   for (const cr of sim.coalRefineries) {
@@ -462,7 +462,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CoalRefineryActor(cr, buildingMats);
       coalRefineryActors.set(cr.id, actor);
       coalRefineryGroup.add(actor.group);
-      env.ensureDormWalkway(cr);
+      env.ensureDormWalkway(cr, 'industrial');
     }
   }
   for (const ac of sim.armyCamps) {
@@ -470,7 +470,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new ArmyCampActor(ac, buildingMats);
       armyCampActors.set(ac.id, actor);
       armyCampGroup.add(actor.group);
-      env.ensureDormWalkway(ac);
+      env.ensureDormWalkway(ac, 'police');
     }
   }
   syncPatrolRiders();
@@ -479,7 +479,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new PrisonActor(pr, buildingMats);
       prisonActors.set(pr.id, actor);
       prisonGroup.add(actor.group);
-      env.ensureDormWalkway(pr);
+      env.ensureDormWalkway(pr, 'civic');
     }
   }
   for (const gh of sim.greenhouses) {
@@ -487,7 +487,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new GreenhouseActor(gh, buildingMats);
       greenhouseActors.set(gh.id, actor);
       greenhouseGroup.add(actor.group);
-      env.ensureDormWalkway(gh);
+      env.ensureDormWalkway(gh, 'civic');
     }
   }
   dormGroup.updateMatrixWorld(true);

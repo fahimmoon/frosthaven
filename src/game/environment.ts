@@ -106,6 +106,7 @@ export class ArcticEnvironment {
   private readonly smokeSpriteMat: THREE.SpriteMaterial;
   private readonly emberSpriteMat: THREE.SpriteMaterial;
   private readonly builtWalkways = new Set<string>();
+  private readonly sideAmenitySpots: Array<{ x: number; z: number; r: number }> = [];
   private readonly lanternHaloMat: THREE.SpriteMaterial;
 
   // Celestial Day/Night Sky Elements
@@ -839,206 +840,6 @@ export class ArcticEnvironment {
       totem.add(tScreen);
       this.group.add(totem);
     }
-
-    // 6. MODERN NEIGHBORHOOD POCKET GARDENS (filling the 4 open cardinal wedges between inner houses)
-    const gardenLawnMat = new THREE.MeshStandardMaterial({
-      color: 0x356b4b,
-      roughness: 0.88
-    });
-    const gardenWaterMat = new THREE.MeshStandardMaterial({
-      color: 0x62d2f0,
-      emissive: 0x1e8fb8,
-      emissiveIntensity: 0.75,
-      roughness: 0.18,
-      metalness: 0.15
-    });
-    const gardenPineMat = new THREE.MeshStandardMaterial({
-      color: 0x23523d,
-      roughness: 0.86
-    });
-    const gardenTrunkMat = new THREE.MeshStandardMaterial({
-      color: 0x543c2c,
-      roughness: 0.92
-    });
-    const gardenFlowerMat = new THREE.MeshStandardMaterial({
-      color: 0xe8a84a,
-      roughness: 0.75
-    });
-
-    for (const gAngle of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
-      const gr = 16.8;
-      const gx = Math.cos(gAngle) * gr;
-      const gz = Math.sin(gAngle) * gr;
-      const gy = getTerrainHeight(gx, gz);
-
-      const garden = new THREE.Group();
-      garden.position.set(gx, gy, gz);
-      // Local +Z points inward toward City Center (0,0), local -Z points outward toward Middle Ring
-      garden.rotation.y = Math.atan2(-gx, -gz);
-
-      // Outer dark-slate border curb + concrete terrace + lush winter-hardy turf ring
-      const outerCurb = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.38, 2.44, 0.08, 16),
-        steelPoleMat
-      );
-      outerCurb.position.y = 0.04;
-      outerCurb.receiveShadow = true;
-      garden.add(outerCurb);
-
-      const terrace = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.24, 2.26, 0.1, 16),
-        curbMat
-      );
-      terrace.position.y = 0.05;
-      terrace.receiveShadow = true;
-      garden.add(terrace);
-
-      const lawn = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.88, 1.9, 0.115, 16),
-        gardenLawnMat
-      );
-      lawn.position.y = 0.058;
-      lawn.receiveShadow = true;
-      garden.add(lawn);
-
-      // Stepping-stone garden walkways connecting cleanly to Inner Sidewalk (r=10.4) & Mid Sidewalk (r=22.8)
-      for (const sz of [2.75, 3.65, 4.55, 5.45]) {
-        const paverIn = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.58), curbMat);
-        paverIn.position.set(0, 0.035, sz);
-        paverIn.receiveShadow = true;
-        garden.add(paverIn);
-      }
-      for (const sz of [-2.75, -3.65, -4.55, -5.35]) {
-        const paverOut = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.58), curbMat);
-        paverOut.position.set(0, 0.035, sz);
-        paverOut.receiveShadow = true;
-        garden.add(paverOut);
-      }
-
-      // Centerpiece illuminated thermal water fountain & architectural basin
-      const basin = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.72, 0.78, 0.32, 8),
-        steelPoleMat
-      );
-      basin.position.y = 0.22;
-      basin.castShadow = true;
-      garden.add(basin);
-
-      const waterDisk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.6, 0.6, 0.06, 8),
-        gardenWaterMat
-      );
-      waterDisk.position.y = 0.36;
-      garden.add(waterDisk);
-
-      const spire = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.14, 0.62, 8),
-        curbMat
-      );
-      spire.position.y = 0.62;
-      spire.castShadow = true;
-      garden.add(spire);
-
-      const spireGlow = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8),
-        ledCyanMat
-      );
-      spireGlow.position.y = 0.86;
-      garden.add(spireGlow);
-
-      // 2 Ornamental frosted Nordic pines on the outer arc
-      for (const side of [-1, 1]) {
-        const tree = new THREE.Group();
-        tree.position.set(side * 1.42, 0.1, -1.08);
-
-        const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.06, 0.08, 0.52, 6),
-          gardenTrunkMat
-        );
-        trunk.position.y = 0.26;
-        trunk.castShadow = true;
-        tree.add(trunk);
-
-        const tier1 = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.82, 7), gardenPineMat);
-        tier1.position.y = 0.78;
-        tier1.castShadow = true;
-        tree.add(tier1);
-
-        const tier2 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.72, 7), gardenPineMat);
-        tier2.position.y = 1.24;
-        tier2.castShadow = true;
-        tree.add(tier2);
-
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.34, 7), snowDustMat);
-        cap.position.y = 1.56;
-        tree.add(cap);
-
-        garden.add(tree);
-      }
-
-      // 4 Sculpted evergreen bushes with golden accent blooms
-      const bushCoords: [number, number][] = [
-        [-1.58, -0.15],
-        [1.58, -0.15],
-        [-0.92, -1.62],
-        [0.92, -1.62]
-      ];
-      for (const [bx, bz] of bushCoords) {
-        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), bushMat);
-        bush.position.set(bx, 0.28, bz);
-        bush.castShadow = true;
-        garden.add(bush);
-        const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), gardenFlowerMat);
-        bloom.position.set(bx, 0.52, bz);
-        garden.add(bloom);
-      }
-
-      // 2 Sleek modern cedar park benches facing the centerpiece fountain
-      for (const side of [-1, 1]) {
-        const benchG = new THREE.Group();
-        benchG.position.set(side * 1.38, 0.1, 0.85);
-        benchG.rotation.y = side * -0.58;
-
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 0.34), benchWoodMat);
-        seat.position.y = 0.32;
-        seat.castShadow = true;
-        benchG.add(seat);
-
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.26, 0.06), benchWoodMat);
-        back.position.set(0, 0.48, 0.14);
-        benchG.add(back);
-
-        for (const lx of [-0.36, 0.36]) {
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.3), steelPoleMat);
-          leg.position.set(lx, 0.16, 0);
-          benchG.add(leg);
-        }
-        garden.add(benchG);
-      }
-
-      // 4 Warm architectural garden bollard lights framing the pathways
-      for (const [lx, lz] of [
-        [-0.72, 2.28],
-        [0.72, 2.28],
-        [-0.72, -2.28],
-        [0.72, -2.28]
-      ]) {
-        const bol = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.065, 0.075, 0.56, 8),
-          steelPoleMat
-        );
-        bol.position.set(lx, 0.28, lz);
-        garden.add(bol);
-        const bolGlow = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.07, 0.07, 0.1, 8),
-          ledWarmMat
-        );
-        bolGlow.position.set(lx, 0.5, lz);
-        garden.add(bolGlow);
-      }
-
-      this.group.add(garden);
-    }
   }
 
   private createLanternPost(
@@ -1351,14 +1152,19 @@ export class ArcticEnvironment {
 
   /**
    * Automatically constructs a paved modern asphalt driveway apron & concrete curbs
-   * connecting any newly built residence or factory cleanly to its adjacent ring road!
+   * connecting any newly built residence or factory cleanly to its adjacent ring road,
+   * PLUS an automatic free-space Side Garden (for dorms) or Road-Connected Side Parking Lot
+   * (for shops, police, civic & factories) strictly clear of all roads, sidewalks, and buildings!
    */
-  ensureDormWalkway(building: {
-    id: string;
-    ring: 'inner' | 'outer';
-    angle: number;
-    radius: number;
-  }): void {
+  ensureDormWalkway(
+    building: {
+      id: string;
+      ring: 'inner' | 'outer';
+      angle: number;
+      radius: number;
+    },
+    kind: 'dorm' | 'shop' | 'police' | 'civic' | 'industrial' = 'dorm'
+  ): void {
     const dorm = building;
     if (this.builtWalkways.has(dorm.id)) return;
     this.builtWalkways.add(dorm.id);
@@ -1441,7 +1247,345 @@ export class ArcticEnvironment {
       pathGroup.add(lamp);
     }
 
+    // 3. AUTOMATIC FREE-SPACE SIDE AMENITY:
+    //    - Dorms get a lush Modern Side Garden in the clearest adjacent open space
+    //    - Shops / Police / Civic / Factories get a compact Road-Connected Side Parking Lot!
+    this.buildAutomaticSideAmenity(pathGroup, dorm, kind, ringR, asphaltMat, curbMat, stripeMat);
+
     this.walkwayGroup.add(pathGroup);
+  }
+
+  /**
+   * Detects the clearest free side beside a newly constructed building (strictly avoiding
+   * diagonal avenues, ring roads, sidewalks, neighboring buildings, and existing amenities)
+   * and automatically places either a Side Garden (dorms) or a Road-Connected Side Parking Lot!
+   */
+  private buildAutomaticSideAmenity(
+    parent: THREE.Group,
+    building: { id: string; ring: 'inner' | 'outer'; angle: number; radius: number },
+    kind: 'dorm' | 'shop' | 'police' | 'civic' | 'industrial',
+    ringR: number,
+    asphaltMat: THREE.Material,
+    curbMat: THREE.Material,
+    stripeMat: THREE.Material
+  ): void {
+    const lotR = building.radius - 0.85;
+    const lotW = 2.26;
+    const lotD = building.ring === 'inner' ? 3.35 : 3.55;
+    const tangentOffset = 5.02; // 3.60m building half-width + 0.29m clear gap + 1.13m amenity half-width
+    const dAngle = tangentOffset / lotR;
+    const avenueAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+
+    let best: { angle: number; x: number; z: number; clearance: number } | null = null;
+    for (const side of [-1, 1]) {
+      const candAngle = building.angle + side * dAngle;
+      const cx = Math.cos(candAngle) * lotR;
+      const cz = Math.sin(candAngle) * lotR;
+
+      // 1. Verify strict clearance from all 4 diagonal avenues (road + both raised sidewalks = 2.0m half-width)
+      let minAveDist = Infinity;
+      for (const a of avenueAngles) {
+        const along = Math.cos(a) * cx + Math.sin(a) * cz;
+        if (along > 0) {
+          const perp = Math.abs(-Math.sin(a) * cx + Math.cos(a) * cz);
+          if (perp < minAveDist) minAveDist = perp;
+        }
+      }
+      if (minAveDist < 3.45) continue;
+
+      // 2. Verify zero overlap with any already-built side garden or parking lot
+      let overlaps = false;
+      for (const s of this.sideAmenitySpots) {
+        if (Math.hypot(cx - s.x, cz - s.z) < s.r + 1.35) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) continue;
+
+      if (!best || minAveDist > best.clearance) {
+        best = { angle: candAngle, x: cx, z: cz, clearance: minAveDist };
+      }
+    }
+
+    if (!best) return;
+    this.sideAmenitySpots.push({ x: best.x, z: best.z, r: 1.35 });
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x262e38, roughness: 0.38, metalness: 0.74 });
+    const ledWarmMat = new THREE.MeshStandardMaterial({
+      color: 0xfff0cc,
+      emissive: 0xffb347,
+      emissiveIntensity: 2.0
+    });
+    const y = getTerrainHeight(best.x, best.z);
+
+    const amenity = new THREE.Group();
+    amenity.position.set(best.x, y, best.z);
+    // Local +Z faces inward straight toward the adjacent ring road & City Center
+    amenity.rotation.y = Math.atan2(-best.x, -best.z);
+
+    if (kind === 'dorm') {
+      // --- AUTOMATIC MODERN SIDE GARDEN FOR RESIDENTIAL DORMS ---
+      const lawnMat = new THREE.MeshStandardMaterial({ color: 0x356b4b, roughness: 0.88 });
+      const pineMat = new THREE.MeshStandardMaterial({ color: 0x23523d, roughness: 0.86 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x543c2c, roughness: 0.92 });
+      const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
+      const flowerMat = new THREE.MeshStandardMaterial({ color: 0xe8a84a, roughness: 0.74 });
+      const benchWoodMat = new THREE.MeshStandardMaterial({
+        map: this.textures.timber,
+        color: 0xc8996e,
+        roughness: 0.7
+      });
+      const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf4fc, roughness: 0.82 });
+
+      // Dark-slate border curb + concrete terrace + lush winter-hardy turf
+      const border = new THREE.Mesh(new THREE.BoxGeometry(lotW + 0.16, 0.08, lotD + 0.16), steelMat);
+      border.position.y = 0.04;
+      border.receiveShadow = true;
+      amenity.add(border);
+
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.1, lotD), curbMat);
+      terrace.position.y = 0.05;
+      terrace.receiveShadow = true;
+      amenity.add(terrace);
+
+      const turf = new THREE.Mesh(new THREE.BoxGeometry(lotW - 0.34, 0.115, lotD - 0.42), lawnMat);
+      turf.position.y = 0.058;
+      turf.receiveShadow = true;
+      amenity.add(turf);
+
+      // Stepping-stone garden path leading straight from the garden to the inner ring sidewalk
+      const toSidewalk = lotR - lotD * 0.5 - (ringR + 2.0);
+      const steps = Math.max(2, Math.min(4, Math.floor(toSidewalk / 0.85)));
+      for (let i = 0; i < steps; i++) {
+        const paver = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 0.5), curbMat);
+        paver.position.set(0, 0.035, lotD * 0.5 + 0.42 + i * 0.82);
+        paver.receiveShadow = true;
+        amenity.add(paver);
+      }
+
+      // Ornamental frosted Nordic pine at the rear corner
+      const tree = new THREE.Group();
+      tree.position.set(-0.46, 0.1, -0.88);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.48, 6), trunkMat);
+      trunk.position.y = 0.24;
+      trunk.castShadow = true;
+      tree.add(trunk);
+      const t1 = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.78, 7), pineMat);
+      t1.position.y = 0.72;
+      t1.castShadow = true;
+      tree.add(t1);
+      const t2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.64, 7), pineMat);
+      t2.position.y = 1.14;
+      t2.castShadow = true;
+      tree.add(t2);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.28, 7), snowMat);
+      cap.position.y = 1.42;
+      tree.add(cap);
+      amenity.add(tree);
+
+      // 3 Sculpted evergreen shrubs with warm golden blooms
+      for (const [bx, bz] of [
+        [0.52, -1.05],
+        [0.58, -0.35],
+        [-0.58, 0.18]
+      ]) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), bushMat);
+        bush.position.set(bx, 0.26, bz);
+        bush.castShadow = true;
+        amenity.add(bush);
+        const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.075, 0), flowerMat);
+        bloom.position.set(bx, 0.47, bz);
+        amenity.add(bloom);
+      }
+
+      // Sleek modern cedar garden bench facing the path
+      const bench = new THREE.Group();
+      bench.position.set(0.12, 0.1, 0.78);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.065, 0.34), benchWoodMat);
+      seat.position.y = 0.3;
+      seat.castShadow = true;
+      bench.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.24, 0.055), benchWoodMat);
+      back.position.set(0, 0.45, -0.14);
+      bench.add(back);
+      for (const lx of [-0.36, 0.36]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.3, 0.28), steelMat);
+        leg.position.set(lx, 0.15, 0);
+        bench.add(leg);
+      }
+      amenity.add(bench);
+
+      // 2 Warm architectural garden bollard lights framing the front entry
+      for (const lx of [-0.72, 0.72]) {
+        const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.54, 8), steelMat);
+        bol.position.set(lx, 0.27, lotD * 0.5 - 0.16);
+        amenity.add(bol);
+        const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.09, 8), ledWarmMat);
+        glow.position.set(lx, 0.48, lotD * 0.5 - 0.16);
+        amenity.add(glow);
+      }
+    } else {
+      // --- AUTOMATIC ROAD-CONNECTED MODERN SIDE PARKING LOT FOR SHOPS / POLICE / CIVIC / FACTORIES ---
+      // 1. Paved dark-asphalt parking apron + raised perimeter concrete curbs (open on +Z road side!)
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.07, lotD), asphaltMat);
+      pad.position.y = 0.035;
+      pad.receiveShadow = true;
+      amenity.add(pad);
+
+      const curbBack = new THREE.Mesh(new THREE.BoxGeometry(lotW + 0.22, 0.1, 0.14), curbMat);
+      curbBack.position.set(0, 0.05, -lotD * 0.5 - 0.05);
+      amenity.add(curbBack);
+      for (const sx of [-1, 1]) {
+        const curbSide = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, lotD + 0.1), curbMat);
+        curbSide.position.set(sx * (lotW * 0.5 + 0.05), 0.05, 0);
+        amenity.add(curbSide);
+      }
+
+      // 2. Crisp white painted parking bay lines (2 spacious bays side-by-side) + rubber wheel stops
+      for (const lx of [-0.98, 0, 0.98]) {
+        const line = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 1.95), stripeMat);
+        line.position.set(lx, 0.076, -0.45);
+        amenity.add(line);
+      }
+      for (const wx of [-0.5, 0.5]) {
+        const stop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.12), curbMat);
+        stop.position.set(wx, 0.08, -1.28);
+        amenity.add(stop);
+      }
+
+      // 3. Illuminated Blue "P" Parking Sign Post + Warm LED Parking Bollard
+      const pSignPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.55, 8), steelMat);
+      pSignPost.position.set(lotW * 0.5 - 0.12, 0.78, lotD * 0.5 - 0.24);
+      amenity.add(pSignPost);
+      const pSignBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.38, 0.06),
+        new THREE.MeshStandardMaterial({
+          color: 0x2272c8,
+          emissive: 0x164c8f,
+          emissiveIntensity: 0.7,
+          roughness: 0.3
+        })
+      );
+      pSignBoard.position.set(lotW * 0.5 - 0.12, 1.48, lotD * 0.5 - 0.24);
+      amenity.add(pSignBoard);
+      const pMark = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.075), stripeMat);
+      pMark.position.set(lotW * 0.5 - 0.12, 1.48, lotD * 0.5 - 0.24);
+      amenity.add(pMark);
+
+      const pBol = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.62, 8), steelMat);
+      pBol.position.set(-lotW * 0.5 + 0.12, 0.31, lotD * 0.5 - 0.24);
+      amenity.add(pBol);
+      const pBolGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 8), ledWarmMat);
+      pBolGlow.position.set(-lotW * 0.5 + 0.12, 0.56, lotD * 0.5 - 0.24);
+      amenity.add(pBolGlow);
+
+      // 4. Direct Paved Asphalt Access Road connecting straight from the Parking Lot into the Ring Road!
+      const roadEndR = lotR - lotD * 0.5 + 0.15;
+      const roadStartR = ringR + 0.4;
+      if (roadEndR > roadStartR + 0.4) {
+        parent.add(
+          this.createTerrainRadialRoad(
+            best.angle,
+            roadStartR,
+            roadEndR,
+            0.72,
+            8,
+            0.056,
+            asphaltMat,
+            0.25
+          )
+        );
+        const cos = Math.cos(best.angle);
+        const sin = Math.sin(best.angle);
+        const px = -sin;
+        const pz = cos;
+        const curbStart = ringR + 1.9;
+        const curbLen = Math.max(0.4, roadEndR - curbStart);
+        const midR = (curbStart + roadEndR) * 0.5;
+        for (const side of [-1, 1]) {
+          const cx = cos * midR + px * side * 0.78;
+          const cz = sin * midR + pz * side * 0.78;
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, curbLen), curbMat);
+          curb.position.set(cx, getTerrainHeight(cx, cz) + 0.052, cz);
+          curb.rotation.y = -best.angle + Math.PI / 2;
+          curb.receiveShadow = true;
+          parent.add(curb);
+        }
+        // Crisp white entry bar at the parking driveway mouth
+        for (const off of [-0.36, 0, 0.36]) {
+          const sx = cos * (ringR + 1.25) + px * off;
+          const sz = sin * (ringR + 1.25) + pz * off;
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.014, 0.36), stripeMat);
+          bar.position.set(sx, getTerrainHeight(sx, sz) + 0.068, sz);
+          bar.rotation.y = -best.angle + Math.PI / 2;
+          parent.add(bar);
+        }
+      }
+
+      // 5. Parked Modern City Vehicles matched to building type (customer EV sedan / police cruiser / utility van!)
+      const hash = building.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const carColors =
+        kind === 'police'
+          ? [0x1c2c44, 0xe8eef5]
+          : kind === 'industrial'
+            ? [0xd98a2b, 0x4b5c6e]
+            : [0x2f5a82, 0x9e3c3c, 0x346b59, 0xd8dfe8];
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x162638, roughness: 0.14, metalness: 0.65 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+
+      const addParkedCar = (bx: number, colorHex: number, isPolice: boolean) => {
+        const car = new THREE.Group();
+        car.position.set(bx, 0.07, -0.36);
+        const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.58 });
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.3, 1.48), bodyMat);
+        chassis.position.y = 0.26;
+        chassis.castShadow = true;
+        car.add(chassis);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.26, 0.82), glassMat);
+        cabin.position.set(0, 0.52, -0.08);
+        car.add(cabin);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.8), bodyMat);
+        roof.position.set(0, 0.66, -0.08);
+        car.add(roof);
+        for (const wx of [-0.38, 0.38]) {
+          for (const wz of [-0.46, 0.46]) {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.11, 10), tireMat);
+            w.rotation.z = Math.PI / 2;
+            w.position.set(wx, 0.16, wz);
+            car.add(w);
+          }
+        }
+        // Headlights facing out (+Z toward the road)
+        for (const hx of [-0.24, 0.24]) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.04), ledWarmMat);
+          hl.position.set(hx, 0.3, 0.745);
+          car.add(hl);
+        }
+        if (isPolice) {
+          const barR = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.07, 0.12),
+            new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff2222, emissiveIntensity: 2.0 })
+          );
+          barR.position.set(-0.13, 0.72, -0.06);
+          car.add(barR);
+          const barB = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.07, 0.12),
+            new THREE.MeshStandardMaterial({ color: 0x3b9eff, emissive: 0x1a7eff, emissiveIntensity: 2.0 })
+          );
+          barB.position.set(0.13, 0.72, -0.06);
+          car.add(barB);
+        }
+        amenity.add(car);
+      };
+
+      addParkedCar(-0.48, carColors[hash % carColors.length], kind === 'police');
+      if (kind === 'shop' || kind === 'police' || kind === 'civic' || hash % 2 === 0) {
+        addParkedCar(0.48, carColors[(hash + 1) % carColors.length], kind === 'police');
+      }
+    }
+
+    parent.add(amenity);
   }
 
   /**
