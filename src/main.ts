@@ -588,7 +588,7 @@ function setBuildMode(
   } else if (mode === 'hunter') {
     elModeBannerText.textContent = 'Tap a radial plot · Market shop (30 wood)';
   } else if (mode === 'cookhouse') {
-    elModeBannerText.textContent = 'Tap a radial plot · Cookhouse (35 wood)';
+    elModeBannerText.textContent = 'Tap a radial plot · Burger King (35 wood)';
   } else if (mode === 'sawmill') {
     elModeBannerText.textContent = 'Tap a radial plot · Sawmill (28 wood)';
   } else if (mode === 'carpentry') {
@@ -1844,7 +1844,7 @@ function renderInspector(force = false): void {
     return;
   }
 
-  // 2c. COOKHOUSE & AUTO-EXPANDING DINING HALL INSPECTOR
+  // 2c. BURGER KING 24/7 RESTAURANT INSPECTOR
   if (selection.type === 'cookhouse') {
     const selectedChId = selection.id;
     const ch = sim.cookhouses.find((c) => c.id === selectedChId);
@@ -1857,50 +1857,54 @@ function renderInspector(force = false): void {
     const isRoofForced = forceOpenRoofBuildingId === ch.id;
     const roofStatus = chActor?.isRoofOpen() ? 'open' : 'auto';
     const assigned = sim.getCookhouseAssignedCooks(ch.id);
-    const maxCooks = sim.getCookhouseMaxCooks(ch);
+    const dayCrew = sim.getCookhouseDayCooks(ch.id);
+    const nightCrew = sim.getCookhouseNightCooks(ch.id);
+    const maxDay = sim.getCookhouseMaxCooks(ch);
+    const maxNight = sim.getCookhouseMaxNightCooks(ch);
+    const is247 = nightCrew.length > 0;
     const mealsPerBatch = sim.getCookhouseMealsPerBatch(ch);
     const availableCount = sim.citizenRoster.filter((c) => c.role !== 'cook').length;
     const sizeSpec = getCookhouseSizeSpec(sim.citizens, ch.upgrades.dining);
     const advice = sim.getCookhouseAdvice(ch);
 
     const upgSig = COOKHOUSE_UPGRADE_ORDER.map((k) => ch.upgrades[k]).join('');
-    const cookSig = assigned.map((w) => `${w.id}:${w.activity}`).join('|');
-    const key = `cookhouse-${ch.id}-${cookhouseInspectorTab}-${upgSig}-${sizeSpec.stage}-${ch.rawMeatStock}-${ch.cookedMeals}-${ch.insideCooks}-${ch.insideDiners}-${sim.citizens}-${availableCount}-${roofStatus}-${highlightedCookhouseItem ?? ''}-${cookSig}`;
+    const cookSig = assigned.map((w) => `${w.id}:${w.workShift ?? 'day'}:${w.activity}`).join('|');
+    const key = `cookhouse-${ch.id}-${cookhouseInspectorTab}-${upgSig}-${sizeSpec.stage}-${ch.rawMeatStock}-${ch.cookedMeals}-${ch.insideCooks}-${ch.insideDiners}-${dayCrew.length}-${nightCrew.length}-${sim.citizens}-${availableCount}-${roofStatus}-${highlightedCookhouseItem ?? ''}-${cookSig}`;
     if (!force && key === lastInspectorKey) return;
     lastInspectorKey = key;
 
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Cookhouse · ${sizeSpec.label} · ${mealsPerBatch} meals/batch`;
+    elInspKicker.textContent = `Burger King · ${is247 ? 'Open 24/7' : 'Daytime Only'} · ${mealsPerBatch} meals/batch`;
     elInspTitle.textContent = ch.name;
 
     const insideSummary =
       ch.insideDiners > 0
-        ? `${ch.insideCooks} cooks · ${ch.insideDiners} dining`
+        ? `${ch.insideCooks} crew · ${ch.insideDiners} dining`
         : ch.insideCooks > 0
-        ? `${ch.insideCooks} cooking inside`
+        ? `${ch.insideCooks} working inside`
         : assigned.length > 0
-        ? `0/${assigned.length} fetching meat`
-        : 'No cooks assigned';
+        ? `0/${assigned.length} on duty`
+        : 'No staff assigned';
 
     const statsHtml = `
       <div class="stat-grid">
         <div class="stat-cell">
-          <div class="stat-k">Cooked meals</div>
+          <div class="stat-k">Fresh meals</div>
           <div class="stat-v warm">${ch.cookedMeals} ready</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Raw meat larder</div>
-          <div class="stat-v">${ch.rawMeatStock} meat</div>
+          <div class="stat-k">Cold store</div>
+          <div class="stat-v">${ch.rawMeatStock} beef</div>
         </div>
       </div>
       <div class="stat-grid">
         <div class="stat-cell">
-          <div class="stat-k">Inside hall</div>
+          <div class="stat-k">Inside restaurant</div>
           <div class="stat-v" style="font-size:15px;">${insideSummary}</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Hall capacity</div>
-          <div class="stat-v" style="font-size:15px;">${sizeSpec.seatCapacity} seats (${sizeSpec.tableRows} ${sizeSpec.tableRows === 1 ? 'table' : 'tables'})</div>
+          <div class="stat-k">Hours & rooms</div>
+          <div class="stat-v" style="font-size:14px;">${is247 ? '24/7 Open' : 'Daytime'} · 16 seats</div>
         </div>
       </div>
       ${advice.needsExpansion ? `<div class="advice-banner urgent">${advice.message}</div>` : ''}
@@ -1909,7 +1913,7 @@ function renderInspector(force = false): void {
     const camBtnsHtml = `
       <div class="insp-btn-row">
         <button class="action-btn secondary" id="insp-ch-zoom">
-          <span>Zoom inside hall</span>
+          <span>Zoom inside Burger King</span>
           <span>Auto roof</span>
         </button>
         <button class="action-btn secondary" id="insp-ch-peek" style="width:auto;">
@@ -1920,7 +1924,7 @@ function renderInspector(force = false): void {
 
     const tabsHtml = `
       <div class="insp-tabs" style="grid-template-columns:1fr 1fr;">
-        <button class="insp-tab-btn ${cookhouseInspectorTab === 'cooks' ? 'active' : ''}" data-ctab="cooks">Cooks (${assigned.length}/${maxCooks})</button>
+        <button class="insp-tab-btn ${cookhouseInspectorTab === 'cooks' ? 'active' : ''}" data-ctab="cooks">Staff (${dayCrew.length}D / ${nightCrew.length}N)</button>
         <button class="insp-tab-btn ${cookhouseInspectorTab === 'upgrades' ? 'active' : ''}" data-ctab="upgrades">Upgrades (T${ch.tier})</button>
       </div>
     `;
@@ -1930,12 +1934,22 @@ function renderInspector(force = false): void {
       const assignBar = `
         <div class="worker-assign-bar">
           <div>
-            <div class="interior-item-label">Assigned cooks</div>
-            <div class="resident-meta">${assigned.length} of ${maxCooks} slots · ${availableCount} free citizens</div>
+            <div class="interior-item-label">Day shift crew</div>
+            <div class="resident-meta">${dayCrew.length} of ${maxDay} slots · Off at night · Eats lunch on-site</div>
           </div>
           <div class="worker-assign-btns">
-            <button class="assign-step-btn" id="btn-unassign-cook" ${assigned.length <= 0 ? 'disabled' : ''}>−</button>
-            <button class="assign-step-btn add" id="btn-assign-cook" ${assigned.length >= maxCooks || availableCount <= 0 ? 'disabled' : ''}>+ Assign</button>
+            <button class="assign-step-btn" id="btn-unassign-cook-day" ${dayCrew.length <= 0 ? 'disabled' : ''}>−</button>
+            <button class="assign-step-btn add" id="btn-assign-cook-day" ${dayCrew.length >= maxDay || availableCount <= 0 ? 'disabled' : ''}>+ Day</button>
+          </div>
+        </div>
+        <div class="worker-assign-bar" style="margin-top:6px;">
+          <div>
+            <div class="interior-item-label">Extra night shift (24/7)</div>
+            <div class="resident-meta">${nightCrew.length} of ${maxNight} slots · Runs Burger King all night</div>
+          </div>
+          <div class="worker-assign-btns">
+            <button class="assign-step-btn" id="btn-unassign-cook-night" ${nightCrew.length <= 0 ? 'disabled' : ''}>−</button>
+            <button class="assign-step-btn add" id="btn-assign-cook-night" ${nightCrew.length >= maxNight || availableCount <= 0 ? 'disabled' : ''}>+ Night</button>
           </div>
         </div>
       `;
@@ -1945,7 +1959,7 @@ function renderInspector(force = false): void {
           (w) => `
           <button class="resident-row" data-pick-citizen="${w.id}">
             <div>
-              <div class="resident-name">${w.name}</div>
+              <div class="resident-name">${w.name} <span class="rec-badge" style="margin-left:4px;">${w.workShift === 'night' ? 'Night 24/7' : 'Day Shift'}</span></div>
               <div class="resident-meta">${w.activity}</div>
             </div>
             <div class="resident-status">
@@ -1959,8 +1973,8 @@ function renderInspector(force = false): void {
 
       tabBody = `
         ${assignBar}
-        <p class="insp-desc">Cooks fetch raw meat from hunter's lodges and cook hot stew (2 meat → ${mealsPerBatch} meals). All ${sim.citizens} citizens from every department gather here for Lunch (12:00–13:30) and Dinner (19:00–20:30). Hall & tables automatically expand with population.</p>
-        <div class="interior-list">${cookRows || '<p class="insp-desc">No cooks assigned yet. Click + Assign above so cooks collect meat and prepare village meals.</p>'}</div>
+        <p class="insp-desc">Includes Flame-Broiler Kitchen, Walk-In Cold Store, Customer Washroom & Red-Booth Dining Hall. Burger King employees eat their lunch & dinner right here (never walk home). Day staff rest at night; add Extra Night Shift staff to run 24/7. Other citizens choose freely between Burger King and Home.</p>
+        <div class="interior-list">${cookRows || '<p class="insp-desc">No staff assigned yet. Click + Day or + Night above to open the grill.</p>'}</div>
       `;
     } else {
       const cards = COOKHOUSE_UPGRADE_ORDER.map((uKey) => {
@@ -1983,9 +1997,9 @@ function renderInspector(force = false): void {
           const dCarry = nextCfg.carryMeatBonus - curCfg.carryMeatBonus;
           const dQual = nextCfg.mealQualityBonus - curCfg.mealQualityBonus;
           const dHeat = nextCfg.warmthBonus - curCfg.warmthBonus;
-          if (dSlots > 0) gains.push(`+${dSlots} cook`);
+          if (dSlots > 0) gains.push(`+${dSlots} day & night staff`);
           if (dBatch > 0) gains.push(`+${dBatch} meals/batch`);
-          if (dCarry > 0) gains.push(`+${dCarry} meat carry`);
+          if (dCarry > 0) gains.push(`+${dCarry} beef carry`);
           if (dQual > 0) gains.push(`+${dQual} meal quality`);
           if (dHeat > 0) gains.push(`+${dHeat}°C`);
           sub = `Next: ${nextCfg.label}${gains.length ? ` (${gains.join(', ')})` : ''}`;
@@ -2023,9 +2037,9 @@ function renderInspector(force = false): void {
       const allMax = COOKHOUSE_UPGRADE_ORDER.every((k) => ch.upgrades[k] === 3);
       const nextTierTarget = ch.tier === 1 ? 2 : 3;
       const bulkHtml = allMax
-        ? `<div class="stat-cell" style="text-align:center;color:var(--status-warm);font-size:12px;">All cookhouse systems at Max Lv.3</div>`
+        ? `<div class="stat-cell" style="text-align:center;color:var(--status-warm);font-size:12px;">All Burger King rooms at Max Lv.3</div>`
         : `<button class="action-btn" id="btn-upgrade-all-cookhouse">
-             <span>Upgrade all cookhouse to Lv.${nextTierTarget}</span>
+             <span>Upgrade all Burger King to Lv.${nextTierTarget}</span>
              <span>${sim.unlimitedResources ? 'Free' : `Tier ${nextTierTarget}`}</span>
            </button>`;
 
@@ -2050,14 +2064,26 @@ function renderInspector(force = false): void {
       renderInspector(true);
     });
 
-    elInspBody.querySelector('#btn-assign-cook')?.addEventListener('click', () => {
-      if (sim.assignCookToCookhouse(ch.id)) {
+    elInspBody.querySelector('#btn-assign-cook-day')?.addEventListener('click', () => {
+      if (sim.assignCookToCookhouse(ch.id, 'day')) {
         renderInspector(true);
       }
     });
 
-    elInspBody.querySelector('#btn-unassign-cook')?.addEventListener('click', () => {
-      if (sim.unassignCookFromCookhouse(ch.id)) {
+    elInspBody.querySelector('#btn-unassign-cook-day')?.addEventListener('click', () => {
+      if (sim.unassignCookFromCookhouse(ch.id, 'day')) {
+        renderInspector(true);
+      }
+    });
+
+    elInspBody.querySelector('#btn-assign-cook-night')?.addEventListener('click', () => {
+      if (sim.assignCookToCookhouse(ch.id, 'night')) {
+        renderInspector(true);
+      }
+    });
+
+    elInspBody.querySelector('#btn-unassign-cook-night')?.addEventListener('click', () => {
+      if (sim.unassignCookFromCookhouse(ch.id, 'night')) {
         renderInspector(true);
       }
     });

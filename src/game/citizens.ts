@@ -1215,15 +1215,17 @@ export class CitizenManager {
     for (const pr of prisons) pr.guardsInside = 0;
     for (const gh of greenhouses) gh.insideCount = 0;
 
-    // STRICT SCHEDULE RULES:
-    // - Lunch (12:00-13:30) & Dinner (19:00-20:30): ONLY meal times -> eat at Cookhouse!
-    // STRICT REALISTIC HOME-DINING SCHEDULE:
-    // - Lunch (12:00-13:30) & Dinner (19:00-20:30): ALL citizens return to their OWN HOME to cook in their kitchen & eat at their family table!
-    // - Evening (20:30-21:30) & Bedtime (21:30-05:30): Rest & sleep at home!
-    // - Dawn & Work Shifts (05:30-12:00, 13:30-19:00): STRICTLY WORK TIME!
+    // 24/7 BURGER KING & HOME-DINING SCHEDULE:
+    // - Lunch (12:00-13:30) & Dinner (19:00-20:30): BK staff eat at Burger King; other citizens choose Burger King OR Home!
+    // - Evening (20:30-21:30) & Bedtime (21:30-05:30): Regular staff & Day-Shift BK rest at Home; Night-Shift BK runs 24/7!
+    // - Dawn & Work Shifts (05:30-12:00, 13:30-19:00): Day workers on duty; Night-Shift BK crew sleep at Home!
     const isMealTime = schedulePhase === 'lunch' || schedulePhase === 'dinner';
-    const isHomeTime = schedulePhase === 'bedtime' || schedulePhase === 'evening' || isMealTime;
+    const isNightOff = schedulePhase === 'bedtime' || schedulePhase === 'evening';
     const isBedtime = schedulePhase === 'bedtime';
+    const isDayWorkPhase =
+      schedulePhase === 'morning' ||
+      schedulePhase === 'morning_work' ||
+      schedulePhase === 'afternoon_work';
 
     // Track per-cookhouse serving cooks so extra cooks (2nd+) sit & dine right with everyone else!
     const servingCountByCookhouse = new Map<string, number>();
@@ -1312,8 +1314,20 @@ export class CitizenManager {
       c.wardenCoatMesh.visible = rec.role === 'jailer';
       c.farmerApronMesh.visible = rec.role === 'farmer';
 
-      // Strict rule: ONLY return home during Evening / Bedtime — NEVER during Work Time!
-      const shouldBeIndoors = isHomeTime;
+      // Burger King 24/7 Shift & Citizen Free Dining Choice Rules:
+      // - BK Night-Shift crew run Burger King through Evening & Bedtime (24/7!) and sleep at Home during Daytime!
+      // - BK Day-Shift crew work Daytime, eat Lunch/Dinner RIGHT AT BURGER KING (never go home), and rest at Night!
+      // - All other citizens choose freely between dining at Burger King or eating at Home during Lunch/Dinner!
+      const isBkEmployee = rec.role === 'cook' && assignedCookhouse !== null;
+      const isBkNightShift = isBkEmployee && rec.workShift === 'night';
+      const prefersBurgerKing =
+        cookhouses.length > 0 &&
+        (isBkEmployee || (rec.id * 5 + (schedulePhase === 'dinner' ? 3 : 0)) % 2 === 0);
+
+      const shouldBeIndoors = isBkNightShift
+        ? isDayWorkPhase
+        : isNightOff || (isMealTime && !prefersBurgerKing);
+      const shouldSleepAtHome = isBkNightShift ? isDayWorkPhase : isBedtime;
       const isInDorm = c.state === 'inside_resting' || c.state === 'inside_sleeping';
       const isInLodge = c.state === 'gearing_indoor' || c.state === 'butchering_indoor';
       const isInCookhouseCook = c.state === 'cooking_indoor' || c.state === 'serving_indoor';
@@ -1634,10 +1648,10 @@ export class CitizenManager {
           c.state = 'returning_home';
           c.carryingKind = null;
         } else if (isInDorm) {
-          c.state = isBedtime ? 'inside_sleeping' : 'inside_resting';
+          c.state = shouldSleepAtHome ? 'inside_sleeping' : 'inside_resting';
         }
       } else if (isMealTime) {
-        // LUNCH & DINNER ONLY -> EVERY citizen from EVERY department goes to sit & eat at the Cookhouse!
+        // LUNCH & DINNER: Burger King staff eat on-site (never go home); citizens who chose Burger King dine in the booths!
         if (isInDorm) {
           const door = this.getDormDoorWorldPos(home);
           c.x = door.x;

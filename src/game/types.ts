@@ -33,9 +33,10 @@ export interface CitizenRecord {
   name: string;
   role: CitizenRole;
   dormId: string;
-  workplaceId: string | null; // Hunter Lodge or Cookhouse id
+  workplaceId: string | null; // Hunter Lodge or Burger King id
   slotIndex: number;
   armyDuty?: ArmyDuty; // Only used when role === 'soldier'
+  workShift?: 'day' | 'night'; // Used for 24/7 Burger King Day & Night shifts
   warmth: number; // 0..100
   hunger: number; // 0..100 (100 = full, 0 = starving)
   energy: number; // 0..100
@@ -738,7 +739,8 @@ export interface HunterLodgeData {
   z: number;
   tier: DormTier;
   upgrades: HunterUpgradeState;
-  storedMeat: number; // Unlimited storage capacity (∞)!
+  storedMeat: number; // Unlimited cold-room storage capacity (∞)!
+  displayMeat: number; // Fresh meat currently stocked on the front display counter (0..8)
   totalExtracted: number;
   insideCount: number;
   interiorTemp: number;
@@ -778,11 +780,11 @@ export interface CookhouseUpgradeDef {
 export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef> = {
   kitchen: {
     key: 'kitchen',
-    title: 'Kitchen stove & cauldrons',
+    title: 'Flame-broiler kitchen',
     levels: {
       1: {
         level: 1,
-        label: 'Iron range & stew pot (2 cooks)',
+        label: 'Flame-Broiler Grill & Fryer (2 day + 2 night)',
         woodCost: 0,
         coalCost: 0,
         mealsPerBatch: 4,
@@ -794,7 +796,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       2: {
         level: 2,
-        label: 'Twin copper cauldrons (3 cooks)',
+        label: 'Dual Whopper Broiler Line (3 day + 3 night)',
         woodCost: 18,
         coalCost: 8,
         mealsPerBatch: 6,
@@ -806,7 +808,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       3: {
         level: 3,
-        label: 'Grand banquet kitchen (4 cooks)',
+        label: 'Flagship 24/7 Kitchen Suite (4 day + 4 night)',
         woodCost: 28,
         coalCost: 16,
         mealsPerBatch: 9,
@@ -820,11 +822,11 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
   },
   dining: {
     key: 'dining',
-    title: 'Dining tables & hall',
+    title: 'Dining hall & washroom',
     levels: {
       1: {
         level: 1,
-        label: 'Timber trestle tables (auto-scales)',
+        label: 'Red booths & customer washroom',
         woodCost: 0,
         coalCost: 0,
         mealsPerBatch: 0,
@@ -836,7 +838,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       2: {
         level: 2,
-        label: 'Plank banquet benches & bowls',
+        label: 'Expanded booths, soda bar & tiled washroom',
         woodCost: 16,
         coalCost: 4,
         mealsPerBatch: 0,
@@ -848,7 +850,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       3: {
         level: 3,
-        label: 'Grand hearth banquet hall',
+        label: 'Grand flagship Burger King lounge',
         woodCost: 26,
         coalCost: 10,
         mealsPerBatch: 0,
@@ -862,11 +864,11 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
   },
   serving: {
     key: 'serving',
-    title: 'Serving counter & trays',
+    title: 'Order counter & kiosks',
     levels: {
       1: {
         level: 1,
-        label: 'Timber serving hatch',
+        label: 'Digital menu counter & POS',
         woodCost: 0,
         coalCost: 0,
         mealsPerBatch: 0,
@@ -878,7 +880,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       2: {
         level: 2,
-        label: 'Brass pass-through & stew urns',
+        label: 'Dual POS, self-order kiosks & pass-thru',
         woodCost: 14,
         coalCost: 6,
         mealsPerBatch: 0,
@@ -890,7 +892,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       3: {
         level: 3,
-        label: 'Heated copper banquet buffet',
+        label: 'Express 24/7 smart counter & warmers',
         woodCost: 22,
         coalCost: 12,
         mealsPerBatch: 0,
@@ -904,11 +906,11 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
   },
   larder: {
     key: 'larder',
-    title: 'Meat larder & haul crates',
+    title: 'Walk-in cold store & pantry',
     levels: {
       1: {
         level: 1,
-        label: 'Cold meat bin (6 meat/trip)',
+        label: 'Cold burger store (6 beef/trip)',
         woodCost: 0,
         coalCost: 0,
         mealsPerBatch: 0,
@@ -920,7 +922,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       2: {
         level: 2,
-        label: 'Salted larder racks (10 meat/trip)',
+        label: 'Walk-in freezer & bun racks (10 beef/trip)',
         woodCost: 14,
         coalCost: 6,
         mealsPerBatch: 0,
@@ -932,7 +934,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       3: {
         level: 3,
-        label: 'Ice-vault pantry (16 meat/trip)',
+        label: '24/7 industrial cold store (16 beef/trip)',
         woodCost: 22,
         coalCost: 12,
         mealsPerBatch: 0,
@@ -946,11 +948,11 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
   },
   exterior: {
     key: 'exterior',
-    title: 'Cookhouse exterior & sign',
+    title: 'Burger King facade & crown',
     levels: {
       1: {
         level: 1,
-        label: 'Timber cookhouse & stew sign',
+        label: 'Modern charcoal & cedar storefront',
         woodCost: 0,
         coalCost: 0,
         mealsPerBatch: 0,
@@ -962,7 +964,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       2: {
         level: 2,
-        label: 'Cobble forecourt & brass lamp',
+        label: 'Illuminated crown emblem & patio',
         woodCost: 16,
         coalCost: 6,
         mealsPerBatch: 0,
@@ -974,7 +976,7 @@ export const COOKHOUSE_UPGRADES: Record<CookhouseUpgradeKey, CookhouseUpgradeDef
       },
       3: {
         level: 3,
-        label: 'Grand stone terrace & cupola',
+        label: 'Flagship glowing Burger King tower',
         woodCost: 26,
         coalCost: 14,
         mealsPerBatch: 0,

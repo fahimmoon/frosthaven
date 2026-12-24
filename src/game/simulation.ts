@@ -151,11 +151,11 @@ const CARPENTRY_NAMES = [
 ];
 
 const COOKHOUSE_NAMES = [
-  'Hearthfire Cookhouse',
-  'Crater Dining Hall',
-  'Emberpot Mess Hall',
-  'Warmtable Kitchen',
-  'Solstice Refectory'
+  'Burger King #1',
+  'Burger King Plaza',
+  'Burger King Central',
+  'Burger King North',
+  'Burger King Express'
 ];
 
 const HUNTER_LODGE_NAMES = [
@@ -741,8 +741,28 @@ export class SettlementSimulation {
     return 2 + COOKHOUSE_UPGRADES.kitchen.levels[ch.upgrades.kitchen].cookSlotsBonus;
   }
 
+  getCookhouseMaxNightCooks(ch: CookhouseData): number {
+    return this.getCookhouseMaxCooks(ch);
+  }
+
   getCookhouseAssignedCooks(cookhouseId: string): CitizenRecord[] {
     return this.citizenRoster.filter((c) => c.role === 'cook' && c.workplaceId === cookhouseId);
+  }
+
+  getCookhouseDayCooks(cookhouseId: string): CitizenRecord[] {
+    return this.citizenRoster.filter(
+      (c) => c.role === 'cook' && c.workplaceId === cookhouseId && c.workShift !== 'night'
+    );
+  }
+
+  getCookhouseNightCooks(cookhouseId: string): CitizenRecord[] {
+    return this.citizenRoster.filter(
+      (c) => c.role === 'cook' && c.workplaceId === cookhouseId && c.workShift === 'night'
+    );
+  }
+
+  isCookhouseOpen247(cookhouseId: string): boolean {
+    return this.getCookhouseNightCooks(cookhouseId).length > 0;
   }
 
   getCookhouseMealsPerBatch(ch: CookhouseData): number {
@@ -898,32 +918,36 @@ export class SettlementSimulation {
     this.cookhouses.push(ch);
     this.recomputeThermalStates();
     this.onToast({
-      text: `Established ${ch.name}. Assign cooks to collect meat from hunter lodges and serve village meals`,
+      text: `Opened ${ch.name}! Assign Day Shift crew (and optional Night Shift crew for 24/7 service)`,
       tone: 'success'
     });
     return ch;
   }
 
-  assignCookToCookhouse(cookhouseId: string): boolean {
+  assignCookToCookhouse(cookhouseId: string, shift: 'day' | 'night' = 'day'): boolean {
     const ch = this.cookhouses.find((c) => c.id === cookhouseId);
     if (!ch) return false;
-    const assigned = this.getCookhouseAssignedCooks(cookhouseId);
-    const maxSlots = this.getCookhouseMaxCooks(ch);
-    if (assigned.length >= maxSlots) {
+    const shiftStaff =
+      shift === 'night'
+        ? this.getCookhouseNightCooks(cookhouseId)
+        : this.getCookhouseDayCooks(cookhouseId);
+    const maxSlots =
+      shift === 'night' ? this.getCookhouseMaxNightCooks(ch) : this.getCookhouseMaxCooks(ch);
+    if (shiftStaff.length >= maxSlots) {
       this.onToast({
-        text: `${ch.name} is at max cook capacity (${maxSlots}). Upgrade the kitchen for more cook slots`,
+        text: `${ch.name} ${shift === 'night' ? 'Night Shift' : 'Day Shift'} is full (${maxSlots}). Upgrade the kitchen for more slots`,
         tone: 'warn'
       });
       return false;
     }
 
-    // Prefer reassigning a Miner/Cutter first, then fallback to a Hunter if needed
+    // Prefer reassigning a Miner/Cutter first, then fallback to a non-cook citizen
     const candidate =
       this.citizenRoster.find((c) => c.role === 'coal_miner' || c.role === 'timber_cutter') ??
       this.citizenRoster.find((c) => c.role !== 'cook');
     if (!candidate) {
       this.onToast({
-        text: 'All citizens are already assigned to cooking. Build more dorm beds for additional workers',
+        text: 'All citizens are already assigned to Burger King. Build more dorm beds for additional staff',
         tone: 'warn'
       });
       return false;
@@ -931,19 +955,26 @@ export class SettlementSimulation {
 
     candidate.role = 'cook';
     candidate.workplaceId = ch.id;
+    candidate.workShift = shift;
     this.onToast({
-      text: `Assigned ${candidate.name} to cook at ${ch.name}`,
+      text: `Assigned ${candidate.name} to ${ch.name} (${shift === 'night' ? 'Night Shift · 24/7' : 'Day Shift'})`,
       tone: 'success'
     });
     return true;
   }
 
-  unassignCookFromCookhouse(cookhouseId: string): boolean {
-    const assigned = this.getCookhouseAssignedCooks(cookhouseId);
+  unassignCookFromCookhouse(cookhouseId: string, shift?: 'day' | 'night'): boolean {
+    const assigned =
+      shift === 'night'
+        ? this.getCookhouseNightCooks(cookhouseId)
+        : shift === 'day'
+          ? this.getCookhouseDayCooks(cookhouseId)
+          : this.getCookhouseAssignedCooks(cookhouseId);
     if (assigned.length === 0) return false;
     const worker = assigned[assigned.length - 1];
     worker.role = worker.id % 2 === 1 ? 'coal_miner' : 'timber_cutter';
     worker.workplaceId = null;
+    worker.workShift = undefined;
     this.onToast({
       text: `Reassigned ${worker.name} back to ${worker.role === 'coal_miner' ? 'coal mining' : 'timber cutting'}`,
       tone: 'info'
@@ -2987,7 +3018,8 @@ export class SettlementSimulation {
         hearth: 1,
         exterior: 1
       },
-      storedMeat: 0,
+      storedMeat: 6,
+      displayMeat: 4,
       totalExtracted: 0,
       insideCount: 0,
       interiorTemp: 12,
@@ -2998,10 +3030,39 @@ export class SettlementSimulation {
     this.hunterLodges.push(lodge);
     this.recomputeThermalStates();
     this.onToast({
-      text: `Established ${lodge.name} with unlimited meat storage. Assign hunters in the inspector`,
+      text: `Opened ${lodge.name} with Cold-Storage Room & fresh display counter. Assign staff in the inspector`,
       tone: 'success'
     });
     return lodge;
+  }
+
+  /**
+   * Restocks the front refrigerated display counter from the Cold-Storage Room!
+   * Also called by the Shop Clerk NPC after walking into the Cold Room to grab fresh stock.
+   */
+  restockShopDisplay(lodgeId: string, amount = 4): number {
+    const lodge = this.hunterLodges.find((l) => l.id === lodgeId);
+    if (!lodge || lodge.storedMeat <= 0) return 0;
+    const roomLeft = Math.max(0, 8 - lodge.displayMeat);
+    const moved = Math.min(amount, lodge.storedMeat, roomLeft);
+    if (moved > 0) {
+      lodge.displayMeat = Math.min(8, lodge.displayMeat + moved);
+    }
+    return moved;
+  }
+
+  /**
+   * Simulates gentle customer sales depleting the front display counter so the Shop Clerk
+   * regularly walks to the Cold-Storage Room to fetch fresh meat trays.
+   */
+  tickShopDisplaySales(dt: number): void {
+    const phase = this.getSchedulePhase();
+    if (phase === 'bedtime') return;
+    for (const lodge of this.hunterLodges) {
+      if (lodge.displayMeat > 0) {
+        lodge.displayMeat = Math.max(0, lodge.displayMeat - dt * 0.14);
+      }
+    }
   }
 
   assignHunterToLodge(lodgeId: string): boolean {
