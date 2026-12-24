@@ -17,17 +17,61 @@ export interface ArmyCampWorkSlot {
 }
 
 /**
- * 5 rich indoor work/drill stations inside the fortified Army Camp!
- * Soldiers cycle between sparring, reading the tactical map, maintaining weapons,
- * inspecting quarters, and warming by the boiler kettle.
+ * 5 rich indoor work stations inside the Modern Police Precinct HQ!
+ * Officers cycle between the Crime Investigation & Interrogation Room, 911 Radar Dispatch,
+ * Biometric Tactical Armory, Detective Workstations, and the Forensics & Evidence Lab.
  */
 export const ARMY_CAMP_WORK_SLOTS: ArmyCampWorkSlot[] = [
-  { x: -1.78, z: 0.45, rotY: 0, kind: 'spar', label: 'Training at tactical simulator' },
-  { x: 0.25, z: -0.25, rotY: Math.PI, kind: 'map', label: 'Monitoring city dispatch radar' },
-  { x: -1.88, z: -1.05, rotY: Math.PI, kind: 'armory', label: 'Checking tactical gear lockers' },
-  { x: 1.42, z: 0.48, rotY: Math.PI / 2, kind: 'bunks', label: 'Working at police dispatch desk' },
-  { x: 1.85, z: -1.05, rotY: Math.PI * 0.75, kind: 'hearth', label: 'Break room coffee & briefing' }
+  { x: -2.05, z: 0.92, rotY: 0, kind: 'spar', label: 'Investigating crime & case evidence' },
+  { x: 0.25, z: -0.25, rotY: Math.PI, kind: 'map', label: 'Monitoring 911 CCTV & radar' },
+  { x: -1.88, z: -1.05, rotY: Math.PI, kind: 'armory', label: 'Inspecting tactical armory vault' },
+  { x: 1.42, z: 0.48, rotY: Math.PI / 2, kind: 'bunks', label: 'Filing detective case reports' },
+  { x: 1.85, z: -1.05, rotY: Math.PI * 0.75, kind: 'hearth', label: 'Analyzing forensics & evidence lab' }
 ];
+
+function createEvidenceBoardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d')!;
+  // Dark cork/slate crime investigation board
+  ctx.fillStyle = '#2a333f';
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.strokeStyle = '#6c7a89';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 154);
+  // Red yarn clue connections
+  ctx.strokeStyle = '#e63946';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(46, 52);
+  ctx.lineTo(128, 84);
+  ctx.lineTo(206, 46);
+  ctx.moveTo(128, 84);
+  ctx.lineTo(188, 118);
+  ctx.moveTo(46, 52);
+  ctx.lineTo(74, 118);
+  ctx.stroke();
+  // Pinned case photos, city map card & yellow evidence notes
+  const cards: Array<[number, number, number, number, string]> = [
+    [22, 26, 48, 52, '#dbe4ee'],
+    [104, 58, 50, 52, '#9ec5e8'],
+    [184, 22, 46, 48, '#dbe4ee'],
+    [54, 98, 42, 38, '#f4d35e'],
+    [164, 98, 48, 38, '#f4d35e']
+  ];
+  for (const [x, y, w, h, col] of cards) {
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + 6, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 /**
  * Exterior guard sentry posts right outside the palisade gate (strictly inside plot envelope).
@@ -834,43 +878,104 @@ export class ArmyCampActor {
     this.tagStation(cmd, 'armory');
     this.interiorGroup.add(cmd);
 
-    // --- 3. MODERN TACTICAL TARGET & SIM TRAINING LANE (front-left) ---
-    const simBase = new THREE.Group();
-    simBase.position.set(-1.88, floorY, 1.16);
-    const gymMat = new THREE.Mesh(
-      new THREE.BoxGeometry(1.56, 0.04, 1.48),
-      new THREE.MeshStandardMaterial({ color: 0x253549, roughness: 0.82 })
+    // --- 3. ENCLOSED CRIME INVESTIGATION & INTERROGATION ROOM (front-left: x = -3.38 .. -0.92, z = +0.25 .. +2.38) ---
+    const invRoom = new THREE.Group();
+    const partH = 1.98;
+    const invFloorMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, roughness: 0.72 });
+    const invFloor = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.025, 2.12), invFloorMat);
+    invFloor.position.set(-2.15, floorY + 0.012, 1.32);
+    invRoom.add(invFloor);
+
+    // Partition walls enclosing the Investigation Room with One-Way Observation Glass & Interior Door!
+    const invBackWall = new THREE.Mesh(new THREE.BoxGeometry(2.48, partH, 0.1), m.plasterWall);
+    invBackWall.position.set(-2.15, floorY + partH / 2, 0.26);
+    invRoom.add(invBackWall);
+    // Right partition facing central hall: lower wall + One-Way Observation Glass Window + open interior doorway!
+    const invRightLow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.92, 1.24), m.plasterWall);
+    invRightLow.position.set(-0.92, floorY + 0.46, 1.76);
+    invRoom.add(invRightLow);
+    const invObsGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.88, 1.18), riotGlassMat);
+    invObsGlass.position.set(-0.92, floorY + 1.36, 1.76);
+    invRoom.add(invObsGlass);
+    const invGlassFrameTop = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 1.26), m.darkCladding);
+    invGlassFrameTop.position.set(-0.92, floorY + 1.88, 1.76);
+    invRoom.add(invGlassFrameTop);
+    // Open interior wooden door swung inward into the Investigation Room (doorway gap z = +0.34 .. +1.14)
+    const invDoor = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.74, 0.06), m.timber);
+    invDoor.position.set(-1.26, floorY + 0.87, 0.42);
+    invRoom.add(invDoor);
+    // Glowing red "REC / INTERROGATION" indicator light outside the doorway!
+    const recLight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.34), redBlipMat);
+    recLight.position.set(-0.85, floorY + 1.78, 1.45);
+    invRoom.add(recLight);
+
+    // Brushed-Steel Interrogation Table + Case Dossier + Audio Recorder + Opposing Detective & Suspect Chairs!
+    const intTable = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.06, 0.68), this.steelMat);
+    intTable.position.set(-2.12, floorY + 0.72, 1.44);
+    intTable.castShadow = true;
+    invRoom.add(intTable);
+    const intPed = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.7, 0.34), m.darkCladding);
+    intPed.position.set(-2.12, floorY + 0.35, 1.44);
+    invRoom.add(intPed);
+    // Open crime dossier folder + silver voice recorder on table
+    const dossier = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.025, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xe6c87a, roughness: 0.82 })
     );
-    gymMat.position.y = 0.02;
-    simBase.add(gymMat);
-    const laneTrim = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.046, 0.06), policeBlueLed);
-    laneTrim.position.set(0, 0.022, 0.68);
-    simBase.add(laneTrim);
+    dossier.position.set(-2.26, floorY + 0.765, 1.42);
+    dossier.rotation.y = 0.12;
+    invRoom.add(dossier);
+    const recorder = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.1), gunMetalMat);
+    recorder.position.set(-1.92, floorY + 0.77, 1.46);
+    invRoom.add(recorder);
+    const recDot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.03), redBlipMat);
+    recDot.position.set(-1.92, floorY + 0.795, 1.46);
+    invRoom.add(recDot);
 
-    const targetStand = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.12, 0.38), m.darkCladding);
-    targetStand.position.y = 0.08;
-    simBase.add(targetStand);
+    // 2 Opposing Interrogation Chairs (Detective on -Z side, Suspect on +Z side)
+    for (const side of [-1, 1]) {
+      const ch = new THREE.Group();
+      ch.position.set(-2.12, floorY, 1.44 + side * 0.56);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.34), kevlarMat);
+      seat.position.y = 0.42;
+      ch.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.06), kevlarMat);
+      back.position.set(0, 0.64, side * 0.15);
+      ch.add(back);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.14, 0.4, 8), m.iron);
+      leg.position.y = 0.2;
+      ch.add(leg);
+      invRoom.add(ch);
+    }
 
-    const targetRig = new THREE.Group();
-    targetRig.position.y = 0.14;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.25, 8), this.steelMat);
-    pole.position.y = 0.62;
-    targetRig.add(pole);
-    // Steel-framed tactical silhouette target with glowing hit-zone indicator!
-    const silTorso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.05), m.darkCladding);
-    silTorso.position.y = 0.92;
-    targetRig.add(silTorso);
-    const bullseye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), redBlipMat);
-    bullseye.position.set(0, 0.96, 0.032);
-    targetRig.add(bullseye);
-    const silHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.05), m.darkCladding);
-    silHead.position.y = 1.38;
-    targetRig.add(silHead);
-    simBase.add(targetRig);
-    this.sparringDummy = targetRig;
-    this.tagStation(simBase, 'watchtower');
-    this.interiorGroup.add(simBase);
-    this.stationGroups.watchtower = simBase;
+    // Wall-Mounted Crime Investigation Evidence & Clue Board (flush on left wall x = -3.34!)
+    const boardTex = createEvidenceBoardTexture();
+    const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.7 });
+    const clueBoard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.86, 1.38), boardMat);
+    clueBoard.position.set(-3.34, floorY + 1.34, 1.38);
+    invRoom.add(clueBoard);
+
+    // Corner Wall-Mounted CCTV Recording Camera + Overhead Focused Interrogation Lamp Ring
+    const camBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.22), gunMetalMat);
+    camBox.position.set(-3.24, floorY + 1.82, 0.44);
+    camBox.rotation.y = 0.65;
+    invRoom.add(camBox);
+    const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 8), redBlipMat);
+    camLens.rotation.x = Math.PI / 2;
+    camLens.position.set(-3.16, floorY + 1.82, 0.52);
+    invRoom.add(camLens);
+
+    const lampRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.025, 6, 16),
+      m.ledWarm
+    );
+    lampRing.rotation.x = Math.PI / 2;
+    lampRing.position.set(-2.12, floorY + 1.84, 1.44);
+    invRoom.add(lampRing);
+
+    this.tagStation(invRoom, 'watchtower');
+    this.interiorGroup.add(invRoom);
+    this.stationGroups.watchtower = invRoom;
 
     // --- 4. SPACIOUSLY ARRANGED MODERN POLICE WORKSTATIONS & SWIVEL CHAIRS (right wing) ---
     const bunks = new THREE.Group();
@@ -935,38 +1040,61 @@ export class ArmyCampActor {
     this.interiorGroup.add(bunks);
     this.stationGroups.barracks = bunks;
 
-    // --- 5. MODERN PRECINCT BREAK ROOM & COFFEE BAR (back-right) ---
+    // --- 5. FORENSICS & EVIDENCE ANALYSIS LAB + BREAK BAR (back-right) ---
     const hearth = new THREE.Group();
-    hearth.position.set(2.42, floorY, -1.68);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.82, 0.72), m.darkCladding);
+    hearth.position.set(2.38, floorY, -1.78);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.82, 0.78), m.darkCladding);
     counter.position.set(0, 0.41, 0);
     hearth.add(counter);
-    const cTop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.76), m.concrete);
+    const cTop = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.06, 0.82), m.concrete);
     cTop.position.set(0, 0.85, 0);
     hearth.add(cTop);
+
+    // Glowing UV Forensic Evidence Scanner + Optical Lab Microscope!
+    const uvPad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.36), policeBlueLed);
+    uvPad.position.set(-0.56, 0.9, 0.02);
+    hearth.add(uvPad);
+    const scopeBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.2), gunMetalMat);
+    scopeBase.position.set(-0.08, 0.91, -0.02);
+    hearth.add(scopeBase);
+    const scopeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.32, 8), this.steelMat);
+    scopeArm.position.set(-0.08, 1.08, -0.04);
+    scopeArm.rotation.x = 0.28;
+    hearth.add(scopeArm);
+
     // Stainless commercial coffee brewer + steaming carafe!
-    const brewer = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.34), this.steelMat);
-    brewer.position.set(-0.22, 1.1, -0.08);
+    const brewer = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.32), this.steelMat);
+    brewer.position.set(0.34, 1.09, -0.08);
     hearth.add(brewer);
-    const statusLed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.04), this.emberMat);
-    statusLed.position.set(-0.22, 1.2, 0.1);
+    const statusLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.04), this.emberMat);
+    statusLed.position.set(0.34, 1.18, 0.09);
     hearth.add(statusLed);
     this.emberMesh = statusLed;
     const steam = new THREE.Mesh(
       new THREE.SphereGeometry(0.065, 6, 5),
       new THREE.MeshBasicMaterial({ color: 0xeaf4fa, transparent: true, opacity: 0.38 })
     );
-    steam.position.set(-0.22, 1.38, 0.06);
+    steam.position.set(0.34, 1.36, 0.05);
     hearth.add(steam);
     this.kettleSteam = steam;
 
-    // Chilled Water Dispenser beside coffee bar
-    const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.86, 0.34), m.plasterWall);
-    cooler.position.set(0.42, 0.43, 0.02);
+    // Chilled Water Dispenser + Case Filing Cabinet beside lab counter
+    const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.86, 0.32), m.plasterWall);
+    cooler.position.set(0.72, 0.43, 0.02);
     hearth.add(cooler);
-    const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.32, 10), riotGlassMat);
-    jug.position.set(0.42, 1.02, 0.02);
+    const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 10), riotGlassMat);
+    jug.position.set(0.72, 1.01, 0.02);
     hearth.add(jug);
+
+    // Tall Steel Evidence & Case Filing Cabinet flush against back-right wall
+    const fileCab = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.48, 0.46), m.darkCladding);
+    fileCab.position.set(-1.18, 0.74, -0.18);
+    hearth.add(fileCab);
+    for (const fy of [0.36, 0.74, 1.12]) {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.04), this.steelMat);
+      handle.position.set(-1.18, fy, 0.06);
+      hearth.add(handle);
+    }
 
     this.tagStation(hearth, 'hearth');
     this.interiorGroup.add(hearth);
