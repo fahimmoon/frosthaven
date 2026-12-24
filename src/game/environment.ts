@@ -839,6 +839,206 @@ export class ArcticEnvironment {
       totem.add(tScreen);
       this.group.add(totem);
     }
+
+    // 6. MODERN NEIGHBORHOOD POCKET GARDENS (filling the 4 open cardinal wedges between inner houses)
+    const gardenLawnMat = new THREE.MeshStandardMaterial({
+      color: 0x356b4b,
+      roughness: 0.88
+    });
+    const gardenWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x62d2f0,
+      emissive: 0x1e8fb8,
+      emissiveIntensity: 0.75,
+      roughness: 0.18,
+      metalness: 0.15
+    });
+    const gardenPineMat = new THREE.MeshStandardMaterial({
+      color: 0x23523d,
+      roughness: 0.86
+    });
+    const gardenTrunkMat = new THREE.MeshStandardMaterial({
+      color: 0x543c2c,
+      roughness: 0.92
+    });
+    const gardenFlowerMat = new THREE.MeshStandardMaterial({
+      color: 0xe8a84a,
+      roughness: 0.75
+    });
+
+    for (const gAngle of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+      const gr = 16.8;
+      const gx = Math.cos(gAngle) * gr;
+      const gz = Math.sin(gAngle) * gr;
+      const gy = getTerrainHeight(gx, gz);
+
+      const garden = new THREE.Group();
+      garden.position.set(gx, gy, gz);
+      // Local +Z points inward toward City Center (0,0), local -Z points outward toward Middle Ring
+      garden.rotation.y = Math.atan2(-gx, -gz);
+
+      // Outer dark-slate border curb + concrete terrace + lush winter-hardy turf ring
+      const outerCurb = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.38, 2.44, 0.08, 16),
+        steelPoleMat
+      );
+      outerCurb.position.y = 0.04;
+      outerCurb.receiveShadow = true;
+      garden.add(outerCurb);
+
+      const terrace = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.24, 2.26, 0.1, 16),
+        curbMat
+      );
+      terrace.position.y = 0.05;
+      terrace.receiveShadow = true;
+      garden.add(terrace);
+
+      const lawn = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.88, 1.9, 0.115, 16),
+        gardenLawnMat
+      );
+      lawn.position.y = 0.058;
+      lawn.receiveShadow = true;
+      garden.add(lawn);
+
+      // Stepping-stone garden walkways connecting cleanly to Inner Sidewalk (r=10.4) & Mid Sidewalk (r=22.8)
+      for (const sz of [2.75, 3.65, 4.55, 5.45]) {
+        const paverIn = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.58), curbMat);
+        paverIn.position.set(0, 0.035, sz);
+        paverIn.receiveShadow = true;
+        garden.add(paverIn);
+      }
+      for (const sz of [-2.75, -3.65, -4.55, -5.35]) {
+        const paverOut = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.58), curbMat);
+        paverOut.position.set(0, 0.035, sz);
+        paverOut.receiveShadow = true;
+        garden.add(paverOut);
+      }
+
+      // Centerpiece illuminated thermal water fountain & architectural basin
+      const basin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.72, 0.78, 0.32, 8),
+        steelPoleMat
+      );
+      basin.position.y = 0.22;
+      basin.castShadow = true;
+      garden.add(basin);
+
+      const waterDisk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.6, 0.6, 0.06, 8),
+        gardenWaterMat
+      );
+      waterDisk.position.y = 0.36;
+      garden.add(waterDisk);
+
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.14, 0.62, 8),
+        curbMat
+      );
+      spire.position.y = 0.62;
+      spire.castShadow = true;
+      garden.add(spire);
+
+      const spireGlow = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8),
+        ledCyanMat
+      );
+      spireGlow.position.y = 0.86;
+      garden.add(spireGlow);
+
+      // 2 Ornamental frosted Nordic pines on the outer arc
+      for (const side of [-1, 1]) {
+        const tree = new THREE.Group();
+        tree.position.set(side * 1.42, 0.1, -1.08);
+
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.08, 0.52, 6),
+          gardenTrunkMat
+        );
+        trunk.position.y = 0.26;
+        trunk.castShadow = true;
+        tree.add(trunk);
+
+        const tier1 = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.82, 7), gardenPineMat);
+        tier1.position.y = 0.78;
+        tier1.castShadow = true;
+        tree.add(tier1);
+
+        const tier2 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.72, 7), gardenPineMat);
+        tier2.position.y = 1.24;
+        tier2.castShadow = true;
+        tree.add(tier2);
+
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.34, 7), snowDustMat);
+        cap.position.y = 1.56;
+        tree.add(cap);
+
+        garden.add(tree);
+      }
+
+      // 4 Sculpted evergreen bushes with golden accent blooms
+      const bushCoords: [number, number][] = [
+        [-1.58, -0.15],
+        [1.58, -0.15],
+        [-0.92, -1.62],
+        [0.92, -1.62]
+      ];
+      for (const [bx, bz] of bushCoords) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), bushMat);
+        bush.position.set(bx, 0.28, bz);
+        bush.castShadow = true;
+        garden.add(bush);
+        const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), gardenFlowerMat);
+        bloom.position.set(bx, 0.52, bz);
+        garden.add(bloom);
+      }
+
+      // 2 Sleek modern cedar park benches facing the centerpiece fountain
+      for (const side of [-1, 1]) {
+        const benchG = new THREE.Group();
+        benchG.position.set(side * 1.38, 0.1, 0.85);
+        benchG.rotation.y = side * -0.58;
+
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 0.34), benchWoodMat);
+        seat.position.y = 0.32;
+        seat.castShadow = true;
+        benchG.add(seat);
+
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.26, 0.06), benchWoodMat);
+        back.position.set(0, 0.48, 0.14);
+        benchG.add(back);
+
+        for (const lx of [-0.36, 0.36]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.3), steelPoleMat);
+          leg.position.set(lx, 0.16, 0);
+          benchG.add(leg);
+        }
+        garden.add(benchG);
+      }
+
+      // 4 Warm architectural garden bollard lights framing the pathways
+      for (const [lx, lz] of [
+        [-0.72, 2.28],
+        [0.72, 2.28],
+        [-0.72, -2.28],
+        [0.72, -2.28]
+      ]) {
+        const bol = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.065, 0.075, 0.56, 8),
+          steelPoleMat
+        );
+        bol.position.set(lx, 0.28, lz);
+        garden.add(bol);
+        const bolGlow = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.07, 0.07, 0.1, 8),
+          ledWarmMat
+        );
+        bolGlow.position.set(lx, 0.5, lz);
+        garden.add(bolGlow);
+      }
+
+      this.group.add(garden);
+    }
   }
 
   private createLanternPost(

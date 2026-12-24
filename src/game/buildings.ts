@@ -666,7 +666,7 @@ export class DormActor {
 
     // --- 2b. ATTACHED EXTERIOR MODERN BATHROOM ANNEX (protruding cleanly from Back Wall: z = -2.60 .. -3.96!) ---
     const annexW = 1.92;
-    const annexD = 1.38;
+    const annexD = 1.24;
     const annexH = 2.18;
     const annexZ = -bodyD / 2 - annexD / 2;
     const annexPlinth = new THREE.Mesh(new THREE.BoxGeometry(annexW + 0.16, floorY, annexD + 0.16), m.concrete);
@@ -914,11 +914,25 @@ export class DormActor {
     const cpW = 2.02;
     const cpZ = bodyD / 2 + cpLen / 2;
 
-    // Paved architectural concrete driveway slab with crisp side curb borders
+    // Paved architectural concrete carport pad + seamless dark asphalt driveway connector joining the house road!
     const cpPad = new THREE.Mesh(new THREE.BoxGeometry(cpW + 0.18, 0.08, cpLen + 0.16), m.concrete);
     cpPad.position.set(cpX, 0.04, cpZ);
     cpPad.receiveShadow = true;
     this.shellGroup.add(cpPad);
+
+    const driveAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.84, metalness: 0.08 });
+    // Continuous asphalt apron sweeping directly from the carport mouth (x = -1.68) into the house road (x = 0)!
+    const cpDriveApron = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.055, 1.36), driveAsphaltMat);
+    cpDriveApron.position.set(-0.92, 0.032, bodyD / 2 + cpLen + 0.68);
+    cpDriveApron.receiveShadow = true;
+    this.shellGroup.add(cpDriveApron);
+    // Clean concrete curbs edging the carport-to-road connector apron
+    const cpCurbL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.075, 1.4), m.concrete);
+    cpCurbL.position.set(-2.72, 0.045, bodyD / 2 + cpLen + 0.68);
+    this.shellGroup.add(cpCurbL);
+    const cpCurbFront = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.075, 0.14), m.concrete);
+    cpCurbFront.position.set(-1.74, 0.045, bodyD / 2 + cpLen + 1.38);
+    this.shellGroup.add(cpCurbFront);
 
     // 4 Slim Architectural Steel Carport Columns + Side Frosted-Glass Windscreen
     for (const cpx of [-cpW / 2 + 0.08, cpW / 2 - 0.08]) {
@@ -1398,22 +1412,53 @@ export class DormActor {
     thermoScreen.position.set(-0.46, floorY + 1.38, 2.055);
     g.add(thermoScreen);
 
-    // Minimalist framed Nordic geometric wall art + modern clock on back wall
-    const artFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.04), darkMetal);
-    artFrame.position.set(1.25, floorY + 1.56, -2.06);
-    g.add(artFrame);
-    const artCanvas = new THREE.Mesh(
-      new THREE.BoxGeometry(0.74, 0.46, 0.045),
-      new THREE.MeshStandardMaterial({ color: 0xefeae0, roughness: 0.85 })
+    // Flush-mounted Gallery-Grade Nordic Landscape Painting on expanded Back Wall (z = -2.38, right of bathroom door!)
+    const artGroup = new THREE.Group();
+    artGroup.position.set(1.52, floorY + 1.56, -2.38);
+    const artFrame = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.68, 0.045), darkMetal);
+    artGroup.add(artFrame);
+    const artMatte = new THREE.Mesh(
+      new THREE.BoxGeometry(0.94, 0.58, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.85 })
     );
-    artCanvas.position.set(1.25, floorY + 1.56, -2.05);
-    g.add(artCanvas);
-    const artAccent = new THREE.Mesh(
-      new THREE.CircleGeometry(0.14, 16),
-      new THREE.MeshStandardMaterial({ color: 0xc46b45, roughness: 0.8 })
+    artGroup.add(artMatte);
+    // Layered Nordic sunset & mountain art composition
+    const skyArt = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 0.48, 0.054),
+      new THREE.MeshStandardMaterial({ color: 0x2c4863, roughness: 0.78 })
     );
-    artAccent.position.set(1.18, floorY + 1.56, -2.02);
-    g.add(artAccent);
+    artGroup.add(skyArt);
+    const sunArt = new THREE.Mesh(
+      new THREE.CircleGeometry(0.11, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe8a052, emissive: 0x8a4c14, emissiveIntensity: 0.25, roughness: 0.6 })
+    );
+    sunArt.position.set(-0.18, 0.08, 0.03);
+    artGroup.add(sunArt);
+    const mtn1 = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.28, 3),
+      new THREE.MeshStandardMaterial({ color: 0x45657d, roughness: 0.85 })
+    );
+    mtn1.position.set(0.12, -0.08, 0.03);
+    artGroup.add(mtn1);
+    const mtn2 = new THREE.Mesh(
+      new THREE.ConeGeometry(0.19, 0.22, 3),
+      new THREE.MeshStandardMaterial({ color: 0xc26e46, roughness: 0.82 })
+    );
+    mtn2.position.set(-0.14, -0.11, 0.032);
+    artGroup.add(mtn2);
+    // Warm subtle gallery picture light bar above painting
+    const picLight = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.08), this.mats.brass);
+    picLight.position.set(0, 0.38, 0.04);
+    artGroup.add(picLight);
+    g.add(artGroup);
+
+    // Subtle Designer Sage-Slate Accent Wall Panel behind the Fireplace/Dining Back-Right Wall!
+    const accentWall = new THREE.Mesh(
+      new THREE.BoxGeometry(2.38, 2.26, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0xd6dfe4, roughness: 0.82 })
+    );
+    accentWall.position.set(2.18, floorY + 1.15, -2.385);
+    g.add(accentWall);
 
     // Entry mat & sleek indoor potted plant beside shifted doorway (doorX = +1.05, z = +2.35)
     const doormat = new THREE.Mesh(
