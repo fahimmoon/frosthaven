@@ -9,33 +9,88 @@ import { BuildingMaterials } from './buildings';
 import { getTerrainHeight } from './environment';
 
 /**
- * 8 mathematically spaced ward beds inside the 7.05 × 5.00 m Grand Hospital!
- * Interior clear floor: x ∈ [-3.30, +3.30], z ∈ [-2.28, +2.28].
- * - Bed dimensions: 0.60 × 1.24 m (center spacing X = 0.82 m -> crisp 0.22 m gap for nightstands & curtains!)
- * - North row z = -1.46 (z ∈ [-2.08, -0.84])
- * - Central nursing aisle rug z ∈ [-0.43, +0.43] (0.41 m clear floor buffer on BOTH sides!)
- * - South row z = +1.46 (z ∈ [+0.84, +2.08]), rightmost bed ends at x = -0.04 (clear of doorway x ∈ [+0.10, +1.60]!)
+ * 6 neatly aligned modern General Ward beds in the Right Wing (x ∈ [1.35, 3.36], z ∈ [-2.28, +2.18])
+ * plus 2 overflow recovery beds so up to 8 patients rest cleanly with zero overlap!
  */
 export const HOSPITAL_WARD_BEDS: Array<{ x: number; z: number; rotY: number }> = [
-  { x: -2.8, z: -1.46, rotY: 0 }, // 0: NW
-  { x: -1.98, z: -1.46, rotY: 0 }, // 1: N-mid
-  { x: -2.8, z: 1.46, rotY: Math.PI }, // 2: SW
-  { x: -1.98, z: 1.46, rotY: Math.PI }, // 3: S-mid
-  { x: -1.16, z: -1.46, rotY: 0 }, // 4: N-3
-  { x: -1.16, z: 1.46, rotY: Math.PI }, // 5: S-3
-  { x: -0.34, z: -1.46, rotY: 0 }, // 6: NE
-  { x: -0.34, z: 1.46, rotY: Math.PI } // 7: SE
+  { x: 2.74, z: -1.72, rotY: -Math.PI / 2 }, // 0: Ward Bed 1 (NE)
+  { x: 2.74, z: -0.78, rotY: -Math.PI / 2 }, // 1: Ward Bed 2
+  { x: 2.74, z: 0.16, rotY: -Math.PI / 2 }, // 2: Ward Bed 3
+  { x: 2.74, z: 1.1, rotY: -Math.PI / 2 }, // 3: Ward Bed 4 (SE)
+  { x: 2.74, z: 1.92, rotY: -Math.PI / 2 }, // 4: Ward Bed 5
+  { x: 1.62, z: -1.72, rotY: Math.PI / 2 }, // 5: Ward Bed 6 (Inner N)
+  { x: 1.62, z: -0.78, rotY: Math.PI / 2 }, // 6: Ward Bed 7 (Inner Mid)
+  { x: 1.62, z: 0.16, rotY: Math.PI / 2 } // 7: Ward Bed 8 (Inner S)
 ];
 
 /**
- * Exact non-overlapping Doctor standing positions (every slot sits on open floor, NEVER inside tables or beds!)
+ * 5 dedicated modern Hospital Doctor Stations across ALL 5 Rooms:
+ * 0: Operation Theater (OT), 1: OPD Consultation, 2: Doctor's Office & Lab,
+ * 3: Front Reception & Triage Desk, 4: General Ward Rounds!
  */
-export const HOSPITAL_DOCTOR_SLOTS: Array<{ x: number; z: number; rotY: number }> = [
-  { x: 1.42, z: -0.96, rotY: Math.PI }, // Standing in FRONT of Apothecary bench (bench z <= -1.32)
-  { x: 1.62, z: 0.34, rotY: Math.PI / 2 }, // Standing BESIDE Surgical table (table x >= +1.97)
-  { x: -1.57, z: 0.0, rotY: Math.PI }, // Center nursing corridor tending North beds
-  { x: -0.75, z: 0.0, rotY: 0 } // Center nursing corridor tending South beds
+export const HOSPITAL_DOCTOR_SLOTS: Array<{ x: number; z: number; rotY: number; label: string }> = [
+  { x: -1.52, z: -1.24, rotY: -Math.PI / 2, label: 'Performing procedure in Operation Theater' },
+  { x: -2.06, z: 1.02, rotY: -Math.PI / 2, label: 'Consulting patient in OPD room' },
+  { x: 0.18, z: -1.22, rotY: Math.PI, label: 'Reviewing charts in Doctor Office & Lab' },
+  { x: -0.22, z: 0.56, rotY: 0, label: 'Managing Front Desk & ER triage' },
+  { x: 2.18, z: -0.28, rotY: Math.PI / 2, label: 'Checking vitals in General Ward' }
 ];
+
+function createHospitalSignTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#0f2234';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#38d8ff';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 500, 116);
+  // Crisp Red Cross icon on left
+  ctx.fillStyle = '#e63946';
+  ctx.fillRect(42, 46, 56, 20);
+  ctx.fillRect(60, 28, 20, 56);
+  // Crisp "CITY HOSPITAL" typography
+  ctx.fillStyle = '#f2f7fb';
+  ctx.font = '800 50px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CITY HOSPITAL', 118, 66);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createXrayLightboxTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#143047';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#62d2f0';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 248, 120);
+  // Two stylized glowing X-ray scan panels
+  for (const sx of [64, 192]) {
+    ctx.fillStyle = '#0b1824';
+    ctx.fillRect(sx - 44, 18, 88, 92);
+    ctx.strokeStyle = '#8ee6ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(sx, 62, 22, 32, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let r = -16; r <= 16; r += 8) {
+      ctx.beginPath();
+      ctx.moveTo(sx - 18, 62 + r);
+      ctx.lineTo(sx + 18, 62 + r);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function createHospitalWindow(
   width: number,
@@ -44,21 +99,13 @@ function createHospitalWindow(
   glassMat: THREE.Material
 ): THREE.Group {
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, height + 0.16, 0.12), frameMat));
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.15), glassMat));
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.055, height, 0.18), frameMat));
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(width, 0.055, 0.18), frameMat));
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.24, 0.08, 0.22), frameMat);
-  sill.position.set(0, -height / 2 - 0.08, 0.05);
-  g.add(sill);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(width + 0.14, height + 0.14, 0.11), frameMat));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.14), glassMat));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, height, 0.16), frameMat));
   return g;
 }
 
-function createRedCross(
-  size: number,
-  depth: number,
-  mat: THREE.Material
-): THREE.Group {
+function createRedCross(size: number, depth: number, mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.34, depth), mat));
   g.add(new THREE.Mesh(new THREE.BoxGeometry(size * 0.34, size, depth), mat));
@@ -77,21 +124,16 @@ function disposeGroupGeometries(g: THREE.Group): void {
 }
 
 /**
- * Grand 3D Arctic Hospital / Infirmary Actor (Precision Floorplan):
- * - Larger civic footprint (7.05 × 5.00 m, taller 2.6 m walls, clerestory cupola & glowing red cross!)
- * - Strictly stays inside plot envelope (|x| <= 3.70, z ∈ [-2.75, +3.75]).
- * - Automatic zoom-triggered roof cutaway revealing zero-overlap diorama zones:
- *   1. Left Ward Wing: 4 → 6 → 8 facing iron/brass cots with crisp linens, red blankets,
- *      grounded nightstands + pitchers, brass overhead privacy curtain rails with floor stanchions,
- *      and IV tonic stands aligned beside headboards!
- *   2. Clear Central Nursing Corridor (`z ∈ [-0.43, +0.43]`) + inlaid red-cross entry emblem!
- *   3. Back-Right Apothecary & Herbal Elixir Lab (6 corked vials, bubbling flasks, brass centrifuge housing!)
- *   4. Mid-Right Surgical & Examination Bay (pedestal exam table, bolster, wheeled tray, anchored
- *      articulated surgical lamp post, and FLOOR-GROUNDED vital monitor stand with pulsing needle!)
- *   5. Far-Right Boiler Sterilizer Hearth (brick apron, copper stovepipe aligned straight to roof stack,
- *      flickering grate, brass pressure dial & steam puffs!)
- *   6. Front-Right Reception Desk welcoming incoming patients cleanly beside the doorway!
- * - Zero extra PointLights!
+ * Next-Level Modern 24/7 Grand City Hospital (7.30 × 5.30 m):
+ * - Modern crisp-white & medical-cyan architectural exterior with illuminated "CITY HOSPITAL" sign,
+ *   3D Red Cross emergency portico, glass sliding doors, and rooftop Medical Helipad (`H`) + skylight!
+ * - 5 Dedicated, Partitioned, Perfectly Aligned Interior Rooms:
+ *   1. Operation Theater (OT) — sterile surgical suite, hydraulic OT table, overhead shadowless lamp rig, ECG cart
+ *   2. OPD (Outpatient Consultation Room) — consultation desk, exam couch, illuminated X-ray lightbox
+ *   3. Doctor's Office & Pharmacy Lab — executive chart desk, spinning centrifuge, medicine vial cabinet
+ *   4. Front Reception & Triage Desk — modern L-shaped desk, dual triage screens, red cross emblem, waiting bench
+ *   5. General Ward — 4 → 6 → 8 modern electric hospital beds with bedside vital monitors & IV poles!
+ * - Zero extra PointLights -> locked 60 FPS!
  */
 export class HospitalActor {
   readonly group = new THREE.Group();
@@ -107,17 +149,15 @@ export class HospitalActor {
 
   private readonly mats: BuildingMaterials;
   private readonly ivoryWallMat: THREE.MeshStandardMaterial;
-  private readonly roofSlateMat: THREE.MeshStandardMaterial;
+  private readonly medicalCyanMat: THREE.MeshStandardMaterial;
   private readonly redCrossMat: THREE.MeshStandardMaterial;
   private readonly linenMat: THREE.MeshStandardMaterial;
+  private readonly blanketTealMat: THREE.MeshStandardMaterial;
   private readonly tealFlaskMat: THREE.MeshStandardMaterial;
   private readonly amberFlaskMat: THREE.MeshStandardMaterial;
   private readonly chromeMat: THREE.MeshStandardMaterial;
-  private readonly copperMat: THREE.MeshStandardMaterial;
-  private readonly corkMat: THREE.MeshStandardMaterial;
   private readonly windowMat: THREE.MeshStandardMaterial;
-  private readonly emberMat: THREE.MeshStandardMaterial;
-  private readonly steamMat: THREE.MeshBasicMaterial;
+  private readonly ecgGreenMat: THREE.MeshStandardMaterial;
   private readonly alertCrossMat: THREE.MeshStandardMaterial;
   private readonly alertRingMat: THREE.MeshBasicMaterial;
   private readonly pulseRing: THREE.Mesh;
@@ -126,8 +166,6 @@ export class HospitalActor {
   private centrifugeRotor: THREE.Object3D | null = null;
   private surgicalLampArm: THREE.Object3D | null = null;
   private monitorNeedle: THREE.Object3D | null = null;
-  private emberMesh: THREE.Mesh | null = null;
-  private steamPuffs: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
   private roofMats: THREE.MeshStandardMaterial[] = [];
 
   private upgradeSnapshot: HospitalUpgradeState;
@@ -163,73 +201,66 @@ export class HospitalActor {
     const y = getTerrainHeight(data.x, data.z);
     this.group.position.set(data.x, y, data.z);
     this.group.rotation.y = Math.atan2(-data.x, -data.z);
-    this.worldCenter.set(data.x, y + 1.85, data.z);
+    this.worldCenter.set(data.x, y + 1.65, data.z);
 
-    this.ivoryWallMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ec, roughness: 0.85 });
-    this.roofSlateMat = new THREE.MeshStandardMaterial({
-      color: 0x2a4559,
-      roughness: 0.78,
-      metalness: 0.22
+    this.ivoryWallMat = new THREE.MeshStandardMaterial({
+      color: 0xeef3f7,
+      roughness: 0.52,
+      metalness: 0.08
+    });
+    this.medicalCyanMat = new THREE.MeshStandardMaterial({
+      color: 0x38c8e8,
+      emissive: 0x168db5,
+      emissiveIntensity: 1.4,
+      roughness: 0.25
     });
     this.redCrossMat = new THREE.MeshStandardMaterial({
-      color: 0xd13239,
-      emissive: 0x7a1216,
-      emissiveIntensity: 0.55,
-      roughness: 0.38
-    });
-    this.linenMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.9 });
-    this.tealFlaskMat = new THREE.MeshStandardMaterial({
-      color: 0x45d1b5,
-      emissive: 0x1a9c82,
+      color: 0xe63946,
+      emissive: 0xb81d28,
       emissiveIntensity: 1.35,
-      roughness: 0.22
+      roughness: 0.32
+    });
+    this.linenMat = new THREE.MeshStandardMaterial({ color: 0xf7fafc, roughness: 0.82 });
+    this.blanketTealMat = new THREE.MeshStandardMaterial({ color: 0x2c8c99, roughness: 0.78 });
+    this.tealFlaskMat = new THREE.MeshStandardMaterial({
+      color: 0x52e0c4,
+      emissive: 0x1c9984,
+      emissiveIntensity: 1.15,
+      roughness: 0.2
     });
     this.amberFlaskMat = new THREE.MeshStandardMaterial({
-      color: 0xffb84d,
-      emissive: 0xd97d1c,
-      emissiveIntensity: 1.2,
+      color: 0xf7b955,
+      emissive: 0xb86f1c,
+      emissiveIntensity: 0.95,
       roughness: 0.22
     });
     this.chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xd8e2ea,
+      color: 0xd8e2ec,
       roughness: 0.2,
-      metalness: 0.9
+      metalness: 0.88
     });
-    this.copperMat = new THREE.MeshStandardMaterial({
-      color: 0xb6713d,
-      roughness: 0.32,
-      metalness: 0.82
-    });
-    this.corkMat = new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.9 });
     this.windowMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0cc,
-      emissive: 0xffc873,
-      emissiveIntensity: 2.0,
-      roughness: 0.22
+      color: 0xdff4ff,
+      emissive: 0x7ac8e8,
+      emissiveIntensity: 1.45,
+      roughness: 0.18
     });
-    this.emberMat = new THREE.MeshStandardMaterial({
-      color: 0xffa63d,
-      emissive: 0xff5a12,
-      emissiveIntensity: 2.5
-    });
-    this.steamMat = new THREE.MeshBasicMaterial({
-      color: 0xf0f6fa,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false
+    this.ecgGreenMat = new THREE.MeshStandardMaterial({
+      color: 0x4ef09a,
+      emissive: 0x1db868,
+      emissiveIntensity: 2.0
     });
     this.alertCrossMat = new THREE.MeshStandardMaterial({
-      color: 0xff5259,
-      emissive: 0xd9262e,
-      emissiveIntensity: 2.0,
-      transparent: true,
-      opacity: 0.95
+      color: 0xff5a5a,
+      emissive: 0xe02828,
+      emissiveIntensity: 1.9,
+      roughness: 0.25
     });
     this.alertRingMat = new THREE.MeshBasicMaterial({
-      color: 0xff6b72,
+      color: 0xff6b6b,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.72
+      opacity: 0.65
     });
 
     this.contentGroup.add(this.shellGroup);
@@ -240,29 +271,29 @@ export class HospitalActor {
     this.group.add(this.contentGroup);
 
     this.pulseRingMat = new THREE.MeshBasicMaterial({
-      color: 0x5be8b2,
+      color: 0x5ee6b8,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false
     });
-    this.pulseRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.76, 28), this.pulseRingMat);
+    this.pulseRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.65, 24), this.pulseRingMat);
     this.pulseRing.rotation.x = -Math.PI / 2;
     this.pulseRing.position.set(0, 0.56, 0.1);
     this.pulseRing.visible = false;
     this.contentGroup.add(this.pulseRing);
 
     const selLines = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(7.38, 0.08, 6.45)),
-      new THREE.LineBasicMaterial({ color: 0x5be8b2, transparent: true, opacity: 0.92 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(7.55, 0.08, 6.25)),
+      new THREE.LineBasicMaterial({ color: 0x38c8e8, transparent: true, opacity: 0.92 })
     );
-    selLines.position.set(0, 0.08, 0.35);
+    selLines.position.set(0, 0.08, 0.28);
     this.selectionRing = selLines;
     this.selectionRing.visible = false;
     this.group.add(this.selectionRing);
 
+    this.buildSickAlertBeacon();
     this.buildUpgradeBeacons();
-    this.buildAlertBeacon();
     this.rebuildShellAndRoof(data.upgrades);
     this.rebuildInterior(data.upgrades);
   }
@@ -279,74 +310,68 @@ export class HospitalActor {
     this.pulseTimer = 0;
   }
 
-  private cloneRoofMat(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
-    const cloned = base.clone();
-    this.roofMats.push(cloned);
-    return cloned;
+  triggerHealingPulse(): void {
+    this.pulseTimer = 0;
   }
 
-  private buildAlertBeacon(): void {
-    const cross = createRedCross(0.7, 0.18, this.alertCrossMat);
-    this.sickAlertBeacon.add(cross);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 20), this.alertRingMat);
+  getChimneyWorldPosition(): THREE.Vector3 {
+    return new THREE.Vector3(-2.1, 4.15, -1.65).applyMatrix4(this.group.matrixWorld);
+  }
+
+  private cloneRoofMat(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    const c = base.clone();
+    this.roofMats.push(c);
+    return c;
+  }
+
+  private buildSickAlertBeacon(): void {
+    const g = this.sickAlertBeacon;
+    const cross = createRedCross(0.76, 0.14, this.alertCrossMat);
+    g.add(cross);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.58, 22), this.alertRingMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.45;
-    this.sickAlertBeacon.add(ring);
-    this.sickAlertBeacon.position.set(0, 6.1, 0);
-    this.sickAlertBeacon.visible = false;
-    this.sickAlertBeacon.traverse((ch) => {
-      ch.userData = { pickType: 'hospital', hospitalId: this.id };
-    });
+    ring.position.y = -0.32;
+    g.add(ring);
+    g.position.set(0, 5.4, 0);
+    g.visible = false;
   }
 
   private buildUpgradeBeacons(): void {
-    const anchors: Record<HospitalUpgradeKey, [number, number, number]> = {
-      beds: [-1.98, 2.38, -0.82],
-      apothecary: [1.52, 2.42, -1.68],
-      surgery: [2.36, 2.42, 0.26],
-      hearth: [2.84, 2.48, -1.52],
-      exterior: [0.85, 2.9, 2.7]
-    };
-    const keys: HospitalUpgradeKey[] = ['beds', 'apothecary', 'surgery', 'hearth', 'exterior'];
-    for (const k of keys) {
-      const [bx, by, bz] = anchors[k];
-      const g = new THREE.Group();
-      g.position.set(bx, by, bz);
-
+    const spots: Array<{ key: HospitalUpgradeKey; x: number; y: number; z: number }> = [
+      { key: 'surgery', x: -2.1, y: 2.35, z: -1.25 },
+      { key: 'apothecary', x: 0.18, y: 2.3, z: -1.52 },
+      { key: 'beds', x: 2.28, y: 2.3, z: -0.25 },
+      { key: 'hearth', x: -2.25, y: 2.3, z: 1.25 }
+    ];
+    for (const s of spots) {
+      const grp = new THREE.Group();
+      grp.position.set(s.x, s.y, s.z);
       const mat = new THREE.MeshStandardMaterial({
         color: 0x7ef0c4,
         emissive: 0x26b084,
-        emissiveIntensity: 1.4,
-        roughness: 0.25,
-        metalness: 0.35,
+        emissiveIntensity: 1.5,
         transparent: true,
-        opacity: 0.92
+        opacity: 0.9
       });
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 4), mat);
-      cone.position.y = 0.08;
-      g.add(cone);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.14, 4), mat);
-      tail.rotation.x = Math.PI;
-      tail.position.y = -0.1;
-      g.add(tail);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), mat);
+      grp.add(gem);
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0x7ef0c4,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.65
+        opacity: 0.56
       });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 16), ringMat);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 14), ringMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = -0.22;
-      g.add(ring);
-
-      g.traverse((ch) => {
-        ch.userData = { pickType: 'hospital_beacon', hospitalId: this.id, upgradeKey: k };
+      ring.position.y = -0.12;
+      grp.add(ring);
+      grp.traverse((ch) => {
+        ch.userData = { pickType: 'hospital_beacon', hospitalId: this.id, upgradeKey: s.key };
       });
-      g.visible = false;
-      this.beaconsGroup.add(g);
-      this.beaconMeshes[k] = { group: g, mat, ringMat, baseY: by };
+      this.beaconsGroup.add(grp);
+      this.beaconMeshes[s.key] = { group: grp, mat, ringMat, baseY: s.y };
     }
+    this.beaconsGroup.visible = false;
   }
 
   private tagStation(group: THREE.Group, key: HospitalUpgradeKey): void {
@@ -362,205 +387,217 @@ export class HospitalActor {
     this.roofMats = [];
 
     const m = this.mats;
-    const rIvory = this.cloneRoofMat(this.ivoryWallMat);
-    const rSlate = this.cloneRoofMat(this.roofSlateMat);
-    const rSnow = this.cloneRoofMat(m.snowRoof);
-    const rBrass = this.cloneRoofMat(m.brass);
-    const rIron = this.cloneRoofMat(m.iron);
-    const rCross = this.cloneRoofMat(this.redCrossMat);
-
-    const bodyW = 7.05;
-    const bodyD = 5.0;
-    const bodyH = 2.6;
-    const wallT = 0.22;
-    const floorY = 0.48;
+    const bodyW = 7.3;
+    const bodyD = 5.3;
+    const bodyH = 2.72;
+    const floorY = 0.44;
+    const wallT = 0.2;
     const wallY = floorY + bodyH / 2;
-    const doorX = 0.85; // Cleanly shifted right so ALL 4 South ward beds stay 100% clear of the doorway!
+    const doorX = 0.18;
 
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.26, floorY, bodyD + 0.26), m.stone);
-    plinth.position.set(0, floorY / 2, 0);
+    const rDark = this.cloneRoofMat(m.darkCladding);
+    const rWhite = this.cloneRoofMat(this.ivoryWallMat);
+    const rSnow = this.cloneRoofMat(m.snowRoof);
+    const rIron = this.cloneRoofMat(m.iron);
+    const rSolar = this.cloneRoofMat(m.solarPanel);
+    const rRed = this.cloneRoofMat(this.redCrossMat);
+    const rCyan = this.cloneRoofMat(this.medicalCyanMat);
+    const rWin = this.cloneRoofMat(this.windowMat);
+
+    // 1. Raised Architectural Plinth + Sterile Light Clinical Flooring
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.16, floorY, bodyD + 0.16), m.concrete);
+    plinth.position.y = floorY / 2;
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     this.shellGroup.add(plinth);
 
-    // Crisp sanitized stone/tile hospital floor
-    const floorTile = new THREE.Mesh(
-      new THREE.BoxGeometry(bodyW - wallT * 1.4, 0.05, bodyD - wallT * 1.4),
-      new THREE.MeshStandardMaterial({ color: 0xcbd4dc, roughness: 0.65 })
+    const floorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(bodyW - 0.18, 0.08, bodyD - 0.18),
+      new THREE.MeshStandardMaterial({ color: 0xe6edf2, roughness: 0.45 })
     );
-    floorTile.position.set(0, floorY + 0.025, 0);
-    floorTile.receiveShadow = true;
-    this.shellGroup.add(floorTile);
+    floorMesh.position.y = floorY + 0.04;
+    floorMesh.receiveShadow = true;
+    this.shellGroup.add(floorMesh);
 
-    // Interior wainscoting chair-rail molding wrapping all 3 walls
-    const backRail = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.5, 0.08, 0.06), m.darkTimber);
-    backRail.position.set(0, floorY + 0.92, -bodyD / 2 + 0.14);
-    this.shellGroup.add(backRail);
-    for (const wx of [-bodyW / 2 + 0.14, bodyW / 2 - 0.14]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, bodyD - 0.5), m.darkTimber);
-      rail.position.set(wx, floorY + 0.92, 0);
-      this.shellGroup.add(rail);
-    }
-
-    // Framed Medical Chart Poster on back wall cleanly above North Ward wing!
-    const chartFrame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.52, 0.04), m.darkTimber);
-    chartFrame.position.set(-1.57, floorY + 1.88, -bodyD / 2 + 0.14);
-    this.shellGroup.add(chartFrame);
-    const chartPaper = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.05), this.linenMat);
-    chartPaper.position.set(-1.57, floorY + 1.88, -bodyD / 2 + 0.15);
-    this.shellGroup.add(chartPaper);
-    const chartCross = createRedCross(0.24, 0.02, this.redCrossMat);
-    chartCross.position.set(-1.57, floorY + 1.88, -bodyD / 2 + 0.185);
-    this.shellGroup.add(chartCross);
-
-    // Cleanly centered Nursing Corridor Runner Rug (z ∈ [-0.43, +0.43] -> 0.41 m clear of BOTH bed rows!)
-    const runnerRug = new THREE.Mesh(
-      new THREE.BoxGeometry(3.45, 0.018, 0.86),
-      new THREE.MeshStandardMaterial({ color: 0x3b6e78, roughness: 0.95 })
-    );
-    runnerRug.position.set(-1.57, floorY + 0.058, 0);
-    this.shellGroup.add(runnerRug);
-
-    // Signature Inlaid Red-Cross Floor Emblem in OPEN center junction (0.85, 0.0)!
-    const emblem = createRedCross(0.74, 0.014, this.redCrossMat);
-    emblem.rotation.x = -Math.PI / 2;
-    emblem.position.set(0.85, floorY + 0.06, 0.0);
-    this.shellGroup.add(emblem);
-
+    // 2. Crisp-White Modern Architectural Hospital Walls + Dark Steel Corner Pilasters
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), this.ivoryWallMat);
     backWall.position.set(0, wallY, -bodyD / 2 + wallT / 2);
     backWall.castShadow = true;
     this.shellGroup.add(backWall);
 
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), this.ivoryWallMat);
-    leftWall.position.set(-bodyW / 2 + wallT / 2, wallY, 0);
-    leftWall.castShadow = true;
-    this.shellGroup.add(leftWall);
+    for (const side of [-1, 1]) {
+      const sWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), this.ivoryWallMat);
+      sWall.position.set(side * (bodyW / 2 - wallT / 2), wallY, 0);
+      sWall.castShadow = true;
+      this.shellGroup.add(sWall);
+    }
 
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, bodyH, bodyD), this.ivoryWallMat);
-    rightWall.position.set(bodyW / 2 - wallT / 2, wallY, 0);
-    rightWall.castShadow = true;
-    this.shellGroup.add(rightWall);
-
-    const doorOpenW = 1.5;
-    const fLeftW = bodyW / 2 + doorX - doorOpenW / 2;
+    // Front wall split around wide Glass Automatic Sliding Emergency Doors (doorX = +0.18, gap = 1.44 m)
+    const fLeftW = doorX - 0.72 + bodyW / 2;
     const fLeft = new THREE.Mesh(new THREE.BoxGeometry(fLeftW, bodyH, wallT), this.ivoryWallMat);
     fLeft.position.set(-bodyW / 2 + fLeftW / 2, wallY, bodyD / 2 - wallT / 2);
+    fLeft.castShadow = true;
     this.shellGroup.add(fLeft);
 
-    const fRightW = bodyW / 2 - doorX - doorOpenW / 2;
+    const fRightW = bodyW / 2 - (doorX + 0.72);
     const fRight = new THREE.Mesh(new THREE.BoxGeometry(fRightW, bodyH, wallT), this.ivoryWallMat);
     fRight.position.set(bodyW / 2 - fRightW / 2, wallY, bodyD / 2 - wallT / 2);
+    fRight.castShadow = true;
     this.shellGroup.add(fRight);
 
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.12, 0.48, wallT), this.ivoryWallMat);
-    lintel.position.set(doorX, floorY + bodyH - 0.24, bodyD / 2 - wallT / 2);
-    this.shellGroup.add(lintel);
+    const fHeader = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.72, wallT), this.ivoryWallMat);
+    fHeader.position.set(doorX, floorY + bodyH - 0.36, bodyD / 2 - wallT / 2);
+    this.shellGroup.add(fHeader);
 
-    // Timber & brass structural corner pilasters
-    for (const cx of [-bodyW / 2, bodyW / 2]) {
-      for (const cz of [-bodyD / 2, bodyD / 2]) {
-        const post = new THREE.Mesh(
-          new THREE.BoxGeometry(0.28, bodyH + 0.08, 0.28),
-          u.exterior >= 2 ? m.brass : m.darkTimber
-        );
-        post.position.set(cx, wallY, cz);
-        this.shellGroup.add(post);
+    // 4 Thin Exterior Perimeter Medical-Cyan Accent Bars (NEVER blocks open ceiling!)
+    const addTrim = (yPos: number, h: number, mat: THREE.Material) => {
+      const fb = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.14, h, 0.07), mat);
+      fb.position.set(0, yPos, bodyD / 2 + 0.05);
+      this.shellGroup.add(fb);
+      const bb = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.14, h, 0.07), mat);
+      bb.position.set(0, yPos, -bodyD / 2 - 0.05);
+      this.shellGroup.add(bb);
+      const lb = new THREE.Mesh(new THREE.BoxGeometry(0.07, h, bodyD + 0.14), mat);
+      lb.position.set(-bodyW / 2 - 0.05, yPos, 0);
+      this.shellGroup.add(lb);
+      const rb = new THREE.Mesh(new THREE.BoxGeometry(0.07, h, bodyD + 0.14), mat);
+      rb.position.set(bodyW / 2 + 0.05, yPos, 0);
+      this.shellGroup.add(rb);
+    };
+    addTrim(floorY + bodyH - 0.12, 0.16, this.medicalCyanMat);
+    addTrim(floorY + bodyH - 0.26, 0.06, this.redCrossMat);
+
+    // Panoramic Hospital Glass Windows
+    const winFL = createHospitalWindow(1.95, 1.48, m.iron, this.windowMat);
+    winFL.position.set(-2.05, floorY + 1.32, bodyD / 2 + 0.02);
+    this.shellGroup.add(winFL);
+    const winFR = createHospitalWindow(1.95, 1.48, m.iron, this.windowMat);
+    winFR.position.set(2.25, floorY + 1.32, bodyD / 2 + 0.02);
+    this.shellGroup.add(winFR);
+    for (const side of [-1, 1]) {
+      const sWin = createHospitalWindow(2.65, 1.38, m.iron, this.windowMat);
+      sWin.rotation.y = Math.PI / 2;
+      sWin.position.set(side * (bodyW / 2 + 0.03), floorY + 1.32, 0);
+      this.shellGroup.add(sWin);
+    }
+
+    // Modern Automatic Glass Sliding Entrance + Emergency Canopy + Illuminated "CITY HOSPITAL" Sign!
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.44, 1.98, 0.22), m.iron);
+    doorFrame.position.set(doorX, floorY + 0.99, bodyD / 2 - 0.08);
+    this.shellGroup.add(doorFrame);
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.84, 0.1), this.windowMat);
+    doorGlass.position.set(doorX, floorY + 0.96, bodyD / 2 - 0.08);
+    this.shellGroup.add(doorGlass);
+    const doorSplit = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.84, 0.14), m.iron);
+    doorSplit.position.set(doorX, floorY + 0.96, bodyD / 2 - 0.06);
+    this.shellGroup.add(doorSplit);
+
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.36, 1.05), m.concrete);
+    porch.position.set(doorX, 0.18, bodyD / 2 + 0.52);
+    porch.receiveShadow = true;
+    this.shellGroup.add(porch);
+
+    for (const px of [doorX - 1.25, doorX + 1.25]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), m.iron);
+      post.position.set(px, floorY + 1.1, bodyD / 2 + 0.96);
+      this.shellGroup.add(post);
+    }
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.18, 1.16), m.darkCladding);
+    canopy.position.set(doorX, floorY + 2.22, bodyD / 2 + 0.58);
+    canopy.castShadow = true;
+    this.shellGroup.add(canopy);
+
+    const signTex = createHospitalSignTexture();
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissiveMap: signTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.72,
+      roughness: 0.28
+    });
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.52, 0.08), signMat);
+    signBoard.position.set(doorX, floorY + 2.58, bodyD / 2 + 1.12);
+    this.shellGroup.add(signBoard);
+
+    // Outdoor Planters & Cyan Medical Bollards
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
+    for (const px of [-3.05, -1.65, 2.05, 3.15]) {
+      const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 0.42), m.concrete);
+      pBox.position.set(px, 0.17, bodyD / 2 + 0.38);
+      this.shellGroup.add(pBox);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), bushMat);
+      bush.position.set(px, 0.44, bodyD / 2 + 0.38);
+      this.shellGroup.add(bush);
+    }
+
+    // 3. REMOVABLE MODERN HOSPITAL ROOF + MEDICAL HELIPAD (`H` + RED CROSS) + GLASS SKYLIGHT!
+    const roofW = bodyW + 0.52;
+    const roofD = bodyD + 0.52;
+    const roofY = floorY + bodyH + 0.14;
+
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.26, roofD), rWhite);
+    roofSlab.position.set(0, roofY, 0);
+    roofSlab.castShadow = true;
+    roofSlab.receiveShadow = true;
+    this.roofGroup.add(roofSlab);
+
+    const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.24, 0.1, roofD - 0.24), rSnow);
+    snowRoof.position.set(0, roofY + 0.16, 0);
+    this.roofGroup.add(snowRoof);
+
+    // Modern Rooftop Medical Helipad (Right Deck: glowing Red/White circle + crisp "H" + 4 corner strobes!)
+    const heliRing = new THREE.Mesh(new THREE.RingGeometry(1.14, 1.32, 28), rRed);
+    heliRing.rotation.x = -Math.PI / 2;
+    heliRing.position.set(1.65, roofY + 0.23, 0.05);
+    this.roofGroup.add(heliRing);
+    for (const hx of [-0.36, 0.36]) {
+      const hLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 1.02), rWhite);
+      hLeg.position.set(1.65 + hx, roofY + 0.23, 0.05);
+      this.roofGroup.add(hLeg);
+    }
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.16), rWhite);
+    hBar.position.set(1.65, roofY + 0.23, 0.05);
+    this.roofGroup.add(hBar);
+    for (const sx of [-1.25, 1.25]) {
+      for (const sz of [-1.25, 1.25]) {
+        const strobe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.08, 8), rCyan);
+        strobe.position.set(1.65 + sx, roofY + 0.25, 0.05 + sz);
+        this.roofGroup.add(strobe);
       }
     }
 
-    // Large tall ward windows letting warm light radiate across the snow!
-    for (const wx of [-2.4, -1.16, 2.58]) {
-      const win = createHospitalWindow(0.68, 1.05, m.darkTimber, this.windowMat);
-      win.position.set(wx, 1.82, bodyD / 2 + 0.02);
-      this.shellGroup.add(win);
-    }
-
-    // Civic Stone Entry Portico & Signature Red-Cross Hospital Signboard (z <= +3.70!)
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.34, 1.02), m.stone);
-    porch.position.set(doorX, 0.17, bodyD / 2 + 0.5);
-    this.shellGroup.add(porch);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 0.36), m.stone);
-    step.position.set(doorX, 0.07, bodyD / 2 + 1.08);
-    this.shellGroup.add(step);
-
-    for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.095, 0.115, 2.25, 8),
-        u.exterior >= 2 ? m.brass : m.stone
-      );
-      col.position.set(doorX + side * 1.34, 1.44, bodyD / 2 + 0.92);
-      this.shellGroup.add(col);
-      const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), this.windowMat);
-      lamp.position.set(doorX + side * 1.34, 2.2, bodyD / 2 + 1.04);
-      this.shellGroup.add(lamp);
-    }
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.18, 0.14, 1.18), this.roofSlateMat);
-    awning.position.set(doorX, 2.6, bodyD / 2 + 0.56);
-    awning.rotation.x = 0.2;
-    this.shellGroup.add(awning);
-
-    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.1), this.linenMat);
-    plaque.position.set(doorX, 2.86, bodyD / 2 + 1.14);
-    this.shellGroup.add(plaque);
-    const crossFront = createRedCross(0.46, 0.08, this.redCrossMat);
-    crossFront.position.set(doorX, 2.86, bodyD / 2 + 1.2);
-    this.shellGroup.add(crossFront);
-
-    // Removable Grand Gable Roof + Central Clerestory Cupola & Red Cross Spire!
-    const gableH = 1.9;
-    const gableShape = new THREE.Shape();
-    gableShape.moveTo(-bodyD / 2, 0);
-    gableShape.lineTo(bodyD / 2, 0);
-    gableShape.lineTo(0, gableH);
-    gableShape.closePath();
-    const gableGeom = new THREE.ExtrudeGeometry(gableShape, { depth: bodyW - 0.08, bevelEnabled: false });
-    gableGeom.rotateY(Math.PI / 2);
-    gableGeom.translate(-(bodyW - 0.08) / 2, floorY + bodyH, 0);
-    const gableMesh = new THREE.Mesh(gableGeom, rIvory);
-    gableMesh.castShadow = true;
-    this.roofGroup.add(gableMesh);
-
-    const slopeLen = 3.55;
-    const roofW = bodyW + 0.72;
-    const pitch = Math.atan2(gableH, bodyD / 2);
-    for (const side of [-1, 1]) {
-      const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.15, slopeLen), rSlate);
-      roofSlope.position.set(0, 4.02, side * 1.4);
-      roofSlope.rotation.x = side * pitch;
-      roofSlope.castShadow = true;
-      this.roofGroup.add(roofSlope);
-
-      const snowSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.06, 0.2, slopeLen - 0.1), rSnow);
-      snowSlab.position.set(0, 4.18, side * 1.44);
-      snowSlab.rotation.x = side * pitch;
-      this.roofGroup.add(snowSlab);
-    }
-    const ridgeSnow = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.12, 0.22, 0.36), rSnow);
-    ridgeSnow.position.set(0, 5.02, 0);
-    this.roofGroup.add(ridgeSnow);
-
-    // Signature Grand Medical Cupola & Glowing Cross Crest
-    const cupolaBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.7, 0.92, 8),
-      u.exterior >= 3 ? rBrass : rIvory
-    );
-    cupolaBase.position.set(0, 5.28, 0);
-    this.roofGroup.add(cupolaBase);
-    const cupolaCap = new THREE.Mesh(new THREE.ConeGeometry(0.84, 0.56, 8), rSlate);
-    cupolaCap.position.set(0, 5.96, 0);
-    this.roofGroup.add(cupolaCap);
-    const roofCross = createRedCross(0.58, 0.12, rCross);
-    roofCross.position.set(0, 6.45, 0);
+    // Modern Glass Skylight Atrium Monitor over Center Lobby & Doctor's Wing!
+    const skyFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.44, 1.55), rDark);
+    skyFrame.position.set(-1.45, roofY + 0.42, 0.45);
+    skyFrame.castShadow = true;
+    this.roofGroup.add(skyFrame);
+    const skyGlass = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.32, 1.6), rWin);
+    skyGlass.position.set(-1.45, roofY + 0.44, 0.45);
+    this.roofGroup.add(skyGlass);
+    const roofCross = createRedCross(0.78, 0.1, rRed);
+    roofCross.rotation.x = -Math.PI / 2;
+    roofCross.position.set(-1.45, roofY + 0.68, 0.45);
     this.roofGroup.add(roofCross);
 
-    // Iron steam stack aligned EXACTLY over the Boiler Sterilizer at (2.84, -1.52)!
-    const stack = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.23, 1.9, 8),
-      u.hearth === 3 ? rBrass : rIron
-    );
-    stack.position.set(2.84, 5.05, -1.52);
-    this.roofGroup.add(stack);
+    // Flush Commercial HVAC & Medical Oxygen Chiller Unit (Back-Left Roof, zero floating pipes!)
+    const hvac = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.46, 0.96), rIron);
+    hvac.position.set(-2.1, roofY + 0.42, -1.65);
+    hvac.castShadow = true;
+    this.roofGroup.add(hvac);
+    for (const fx of [-0.34, 0.34]) {
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), rDark);
+      fan.position.set(-2.1 + fx, roofY + 0.68, -1.65);
+      this.roofGroup.add(fan);
+    }
+
+    if (u.exterior >= 2) {
+      for (const sx of [-0.65, 0.25]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.07, 1.32), rSolar);
+        panel.position.set(sx, roofY + 0.34, -1.68);
+        panel.rotation.x = -0.15;
+        this.roofGroup.add(panel);
+      }
+    }
 
     const tagObj = (obj: THREE.Object3D) => {
       obj.traverse((ch) => {
@@ -571,334 +608,301 @@ export class HospitalActor {
     tagObj(this.roofGroup);
   }
 
+  /**
+   * Builds all 5 Dedicated, Partitioned, Perfectly Aligned Hospital Rooms:
+   * 1. Operation Theater (OT / Surgical Suite) — Back-Left
+   * 2. OPD (Outpatient Consultation Room) — Front-Left
+   * 3. Doctor's Office & Pharmacy / Lab — Back-Center
+   * 4. Front Reception & Triage Desk — Front-Center
+   * 5. General Ward (4 -> 6 -> 8 electric beds + vital monitors + IV poles) — Right Wing
+   */
   private rebuildInterior(u: HospitalUpgradeState): void {
     disposeGroupGeometries(this.interiorGroup);
     this.stationGroups = {};
     this.centrifugeRotor = null;
     this.surgicalLampArm = null;
     this.monitorNeedle = null;
-    this.emberMesh = null;
-    this.steamPuffs = [];
 
-    const floorY = 0.53;
+    const floorY = 0.48;
+    const partH = 1.98;
     const m = this.mats;
+    const otFloorMat = new THREE.MeshStandardMaterial({ color: 0xc2e4ee, roughness: 0.38 });
+    const opdFloorMat = new THREE.MeshStandardMaterial({ color: 0xdbe6ee, roughness: 0.46 });
+    const deskWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.32 });
+    const glassPartMat = new THREE.MeshStandardMaterial({
+      color: 0xbce8ff,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.1
+    });
 
-    // --- 1. HOSPITAL WARD BEDS (4 -> 6 -> 8 ZERO-OVERLAP iron/brass cots!) ---
-    const bedsGrp = new THREE.Group();
-    const bedCount = u.beds === 1 ? 4 : u.beds === 2 ? 6 : 8;
-    for (let i = 0; i < bedCount; i++) {
-      const slot = HOSPITAL_WARD_BEDS[i];
-      const isNorth = slot.z < 0;
-      const cot = new THREE.Group();
-      cot.position.set(slot.x, floorY, slot.z);
+    // =========================================================================
+    // ROOM 1: OPERATION THEATER / SURGICAL SUITE (Back-Left: x: -3.44..-0.78, z: -2.44..-0.05)
+    // =========================================================================
+    const otG = new THREE.Group();
+    const otFloor = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.025, 2.38), otFloorMat);
+    otFloor.position.set(-2.11, floorY + 0.012, -1.24);
+    otG.add(otFloor);
 
-      // Clean 0.60 × 1.24 m iron/brass bed frame + 4 legs
-      const frameMat = u.beds === 3 ? m.brass : this.chromeMat;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 1.24), frameMat);
-      frame.position.y = 0.34;
-      cot.add(frame);
-      for (const lx of [-0.26, 0.26]) {
-        for (const lz of [-0.56, 0.56]) {
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.4, 6), this.chromeMat);
-          leg.position.set(lx, 0.2, lz);
-          cot.add(leg);
-        }
-      }
-      // Headboard facing wall
-      const hb = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 0.05), frameMat);
-      hb.position.set(0, 0.52, isNorth ? -0.59 : 0.59);
-      cot.add(hb);
-      // Crisp white mattress, pillow & folded crimson blanket
-      const matt = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 1.16), this.linenMat);
-      matt.position.y = 0.42;
-      cot.add(matt);
-      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.24), this.linenMat);
-      pillow.position.set(0, 0.5, isNorth ? -0.4 : 0.4);
-      cot.add(pillow);
-      const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.06, 0.64), this.redCrossMat);
-      blanket.position.set(0, 0.49, isNorth ? 0.22 : -0.22);
-      cot.add(blanket);
+    // Partition walls enclosing OT with viewing glass & sliding stainless door + glowing red "IN SURGERY" sign!
+    const otWallR = new THREE.Mesh(new THREE.BoxGeometry(0.1, partH, 2.38), this.ivoryWallMat);
+    otWallR.position.set(-0.78, floorY + partH / 2, -1.24);
+    otG.add(otWallR);
+    const otWallFrontL = new THREE.Mesh(new THREE.BoxGeometry(1.52, partH, 0.1), this.ivoryWallMat);
+    otWallFrontL.position.set(-2.68, floorY + partH / 2, -0.05);
+    otG.add(otWallFrontL);
+    const otGlass = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.92, 0.12), glassPartMat);
+    otGlass.position.set(-2.68, floorY + 1.32, -0.05);
+    otG.add(otGlass);
+    // Sliding stainless OT doorway opening at x ∈ [-1.90, -0.84], red "IN SURGERY" indicator above!
+    const otSign = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.05), this.redCrossMat);
+    otSign.position.set(-1.36, floorY + 1.88, 0.02);
+    otG.add(otSign);
 
-      // Grounded Bedside IV Tonic Stand positioned cleanly inside the headboard gap (Lv.2+)
-      if (u.beds >= 2 && i % 2 === 0) {
-        const ivBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.03, 7), this.chromeMat);
-        ivBase.position.set(0.37, 0.015, isNorth ? -0.34 : 0.34);
-        cot.add(ivBase);
-        const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 1.28, 6), this.chromeMat);
-        ivPole.position.set(0.37, 0.64, isNorth ? -0.34 : 0.34);
-        cot.add(ivPole);
-        const ivArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.02), this.chromeMat);
-        ivArm.position.set(0.32, 1.26, isNorth ? -0.34 : 0.34);
-        cot.add(ivArm);
-        const ivBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 7), this.tealFlaskMat);
-        ivBottle.position.set(0.28, 1.18, isNorth ? -0.34 : 0.34);
-        cot.add(ivBottle);
-      }
-      bedsGrp.add(cot);
-    }
+    // Hydraulic Modern Operating Table centered in OT
+    const otBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.62, 12), this.chromeMat);
+    otBase.position.set(-2.18, floorY + 0.31, -1.26);
+    otG.add(otBase);
+    const otBed = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.12, 1.48), this.blanketTealMat);
+    otBed.position.set(-2.18, floorY + 0.68, -1.26);
+    otBed.castShadow = true;
+    otG.add(otBed);
+    const otSheet = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 1.34), this.linenMat);
+    otSheet.position.set(-2.18, floorY + 0.76, -1.26);
+    otG.add(otSheet);
 
-    // Nightstands & white water pitchers tucked EXACTLY centered in the 0.22 m gaps between beds!
-    const gapXs = u.beds === 1 ? [-2.39] : u.beds === 2 ? [-2.39, -1.57] : [-2.39, -1.57, -0.75];
-    for (const nx of gapXs) {
-      for (const nz of [-1.9, 1.9]) {
-        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.4, 0.22), m.darkTimber);
-        stand.position.set(nx, floorY + 0.2, nz);
-        bedsGrp.add(stand);
-        const pitcher = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.05, 0.13, 7), this.linenMat);
-        pitcher.position.set(nx, floorY + 0.465, nz);
-        bedsGrp.add(pitcher);
-      }
-    }
-
-    // Grounded Privacy Curtain Frames (wall post + aisle-end floor stanchion + overhead brass rail — zero floating!)
-    if (u.beds >= 2) {
-      const curtainMat = new THREE.MeshStandardMaterial({
-        color: 0xdcebf2,
-        transparent: true,
-        opacity: 0.56,
-        side: THREE.DoubleSide
-      });
-      for (const cx of gapXs) {
-        const railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.32, 6), m.brass);
-        railBar.rotation.x = Math.PI / 2;
-        railBar.position.set(cx, floorY + 1.34, -1.46);
-        bedsGrp.add(railBar);
-        for (const pz of [-2.12, -0.8]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.34, 6), m.brass);
-          post.position.set(cx, floorY + 0.67, pz);
-          bedsGrp.add(post);
-        }
-        const cPanel = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.96, 1.2), curtainMat);
-        cPanel.position.set(cx, floorY + 0.82, -1.46);
-        bedsGrp.add(cPanel);
-      }
-    }
-    this.tagStation(bedsGrp, 'beds');
-    this.interiorGroup.add(bedsGrp);
-    this.stationGroups.beds = bedsGrp;
-
-    // --- 2. APOTHECARY & HERBAL ELIXIR LAB (back-right x ∈ [0.62, 2.42], z ∈ [-2.04, -1.32]) ---
-    const apoth = new THREE.Group();
-    apoth.position.set(1.52, floorY, -1.68);
-
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.74, 0.72), m.darkTimber);
-    bench.position.y = 0.37;
-    apoth.add(bench);
-    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.05, 0.76), m.timber);
-    benchTop.position.y = 0.76;
-    apoth.add(benchTop);
-
-    // Corked bubbling glass flasks arranged neatly on left/center benchtop!
-    const flaskCount = u.apothecary === 1 ? 2 : u.apothecary === 2 ? 4 : 5;
-    for (let f = 0; f < flaskCount; f++) {
-      const fx = -0.72 + f * 0.25;
-      const fl = new THREE.Mesh(
-        new THREE.ConeGeometry(0.085, 0.25, 8),
-        f % 2 === 0 ? this.tealFlaskMat : this.amberFlaskMat
-      );
-      fl.position.set(fx, 0.91, 0.08);
-      apoth.add(fl);
-      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.05, 6), this.corkMat);
-      cork.position.set(fx, 1.04, 0.08);
-      apoth.add(cork);
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.04, 5, 5), this.steamMat);
-      puff.position.set(fx, 1.15, 0.08);
-      apoth.add(puff);
-      this.steamPuffs.push({ mesh: puff, baseX: fx, baseY: 1.12, baseZ: 0.08, phase: f * 0.22 });
-    }
-
-    // Wall Medicine Bottle Cabinet anchored flush against back wall!
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.78, 1.02, 0.18), this.ivoryWallMat);
-    cab.position.set(0, 1.44, -0.46);
-    apoth.add(cab);
-    const shelfDiv = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.04, 0.18), m.darkTimber);
-    shelfDiv.position.set(0, 1.42, -0.42);
-    apoth.add(shelfDiv);
-    for (let v = 0; v < 6; v++) {
-      const vx = -0.65 + v * 0.26;
-      const b1 = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.034, 0.034, 0.13, 6),
-        v % 2 === 0 ? this.tealFlaskMat : this.amberFlaskMat
-      );
-      b1.position.set(vx, 1.24, -0.35);
-      apoth.add(b1);
-      const b2 = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.03, 0.12, 6),
-        v % 3 === 0 ? this.redCrossMat : this.tealFlaskMat
-      );
-      b2.position.set(vx, 1.54, -0.35);
-      apoth.add(b2);
-    }
-
-    // Spinning Brass Tonic Centrifuge housed on clean cylindrical pedestal!
-    const centBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.21, 0.24, 0.2, 12),
-      u.apothecary === 3 ? m.brass : m.iron
-    );
-    centBase.position.set(0.62, 0.88, 0.06);
-    apoth.add(centBase);
-    const rotor = new THREE.Group();
-    rotor.position.set(0.62, 1.04, 0.06);
-    for (let r = 0; r < 4; r++) {
-      const ang = (r * Math.PI) / 2;
-      const arm = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.03, 0.04),
-        u.apothecary === 3 ? m.brass : this.chromeMat
-      );
-      arm.rotation.y = ang;
-      rotor.add(arm);
-      const vial = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.032, 0.032, 0.13, 6),
-        r % 2 === 0 ? this.tealFlaskMat : this.amberFlaskMat
-      );
-      vial.position.set(Math.cos(ang) * 0.17, 0.04, Math.sin(ang) * 0.17);
-      rotor.add(vial);
-    }
-    apoth.add(rotor);
-    this.centrifugeRotor = rotor;
-
-    this.tagStation(apoth, 'apothecary');
-    this.interiorGroup.add(apoth);
-    this.stationGroups.apothecary = apoth;
-
-    // --- 3. SURGICAL & EXAMINATION BAY (mid-right centered at x = +2.36, z = +0.26) ---
-    const surg = new THREE.Group();
-    surg.position.set(2.36, floorY, 0.26);
-
-    const examBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.96), this.chromeMat);
-    examBase.position.y = 0.03;
-    surg.add(examBase);
-    const examPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.62, 10), this.chromeMat);
-    examPedestal.position.y = 0.36;
-    surg.add(examPedestal);
-    const examTable = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 1.48), this.linenMat);
-    examTable.position.y = 0.7;
-    surg.add(examTable);
-    const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.22), this.redCrossMat);
-    bolster.position.set(0, 0.78, -0.5);
-    surg.add(bolster);
-
-    // Rolling steel instrument tray anchored on wide tripod base (clear of table edge!)
-    const trayBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.04, 8), this.chromeMat);
-    trayBase.position.set(-0.76, 0.02, -0.42);
-    surg.add(trayBase);
-    const trayStand = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.82, 6), this.chromeMat);
-    trayStand.position.set(-0.76, 0.43, -0.42);
-    surg.add(trayStand);
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.035, 0.3), this.chromeMat);
-    tray.position.set(-0.76, 0.84, -0.42);
-    surg.add(tray);
-
-    // Grounded Vertical Brass Surgical Lamp Post + Base Plate (never floating!)
-    const lampMat = u.surgery >= 2 ? m.brass : this.chromeMat;
-    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.05, 8), lampMat);
-    lampBase.position.set(0.56, 0.025, -0.44);
-    surg.add(lampBase);
-    const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 1.98, 8), lampMat);
-    lampPost.position.set(0.56, 1.0, -0.44);
-    surg.add(lampPost);
+    // Articulated Overhead Shadowless Surgical Lamp Rig (smoothly animates!)
     const lampPivot = new THREE.Group();
-    lampPivot.position.set(0.56, 1.96, -0.44);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.045, 0.045), lampMat);
-    arm.position.set(-0.32, 0, 0.16);
-    arm.rotation.y = -0.45;
-    lampPivot.add(arm);
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.15, 10), lampMat);
-    shade.position.set(-0.56, -0.14, 0.32);
-    lampPivot.add(shade);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 7), this.windowMat);
-    bulb.position.set(-0.56, -0.22, 0.32);
-    lampPivot.add(bulb);
-    surg.add(lampPivot);
+    lampPivot.position.set(-2.18, floorY + 1.86, -1.26);
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 8), this.chromeMat);
+    lampStem.position.y = 0.16;
+    lampPivot.add(lampStem);
+    const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.06), this.chromeMat);
+    lampArm.position.set(0.24, 0.02, 0);
+    lampPivot.add(lampArm);
+    const lampHead = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.1, 14), deskWhiteMat);
+    lampHead.position.set(0.0, -0.06, 0);
+    lampPivot.add(lampHead);
+    const lampGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 14), m.ledWarm);
+    lampGlow.position.set(0.0, -0.12, 0);
+    lampPivot.add(lampGlow);
+    otG.add(lampPivot);
     this.surgicalLampArm = lampPivot;
 
-    // Grounded Vital Monitor Floor Stand & Brass Gauge Cabinet (Lv.2+ — ZERO floating boxes!)
-    if (u.surgery >= 2) {
-      const mBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.04, 8), m.iron);
-      mBase.position.set(0.56, 0.02, 0.32);
-      surg.add(mBase);
-      const mPole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.92, 7), m.iron);
-      mPole.position.set(0.56, 0.48, 0.32);
-      surg.add(mPole);
-      const monBox = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.36, 0.28),
-        u.surgery === 3 ? m.brass : m.iron
+    // Anesthesia & Vital-Signs ECG Monitor Cart + Stainless Instrument Trolley
+    const ecgCart = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.88, 0.44), deskWhiteMat);
+    ecgCart.position.set(-2.98, floorY + 0.44, -1.84);
+    otG.add(ecgCart);
+    const ecgScreen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.04), m.darkCladding);
+    ecgScreen.position.set(-2.98, floorY + 1.04, -1.78);
+    ecgScreen.rotation.y = 0.45;
+    otG.add(ecgScreen);
+    const ecgLine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.05), this.ecgGreenMat);
+    ecgLine.position.set(-2.98, floorY + 1.04, -1.76);
+    ecgLine.rotation.y = 0.45;
+    otG.add(ecgLine);
+    this.monitorNeedle = ecgLine;
+
+    const instTray = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.36), this.chromeMat);
+    instTray.position.set(-2.98, floorY + 0.36, -0.82);
+    otG.add(instTray);
+
+    this.tagStation(otG, 'surgery');
+    this.interiorGroup.add(otG);
+    this.stationGroups.surgery = otG;
+
+    // =========================================================================
+    // ROOM 2: OPD / OUTPATIENT CONSULTATION ROOM (Front-Left: x: -3.44..-1.18, z: +0.12..+2.44)
+    // =========================================================================
+    const opdG = new THREE.Group();
+    const opdFloor = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.025, 2.32), opdFloorMat);
+    opdFloor.position.set(-2.31, floorY + 0.012, 1.28);
+    opdG.add(opdFloor);
+
+    // Partition walls enclosing OPD with interior doorway opening into Lobby (x = -1.18, z = +0.58)
+    const opdWallR = new THREE.Mesh(new THREE.BoxGeometry(0.1, partH, 1.38), this.ivoryWallMat);
+    opdWallR.position.set(-1.18, floorY + partH / 2, 1.72);
+    opdG.add(opdWallR);
+    const opdGlass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.86, 1.05), glassPartMat);
+    opdGlass.position.set(-1.18, floorY + 1.32, 1.72);
+    opdG.add(opdGlass);
+    const opdDoor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.72, 0.06), m.timber);
+    opdDoor.position.set(-1.48, floorY + 0.86, 0.26);
+    opdG.add(opdDoor);
+    // Glowing cyan OPD room badge
+    const opdBadge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.38), this.medicalCyanMat);
+    opdBadge.position.set(-1.12, floorY + 1.72, 1.48);
+    opdG.add(opdBadge);
+
+    // OPD Doctor Consultation Desk + Monitor + Swivel Chair + Patient Stool
+    const opdDesk = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 1.12), deskWhiteMat);
+    opdDesk.position.set(-2.78, floorY + 0.36, 0.92);
+    opdDesk.castShadow = true;
+    opdG.add(opdDesk);
+    const opdMon = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.34), this.medicalCyanMat);
+    opdMon.position.set(-2.82, floorY + 0.88, 0.86);
+    opdG.add(opdMon);
+    const opdStool = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.42, 10), this.blanketTealMat);
+    opdStool.position.set(-2.12, floorY + 0.21, 0.96);
+    opdG.add(opdStool);
+
+    // OPD Patient Examination Couch along front-left wall
+    const examBed = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.54, 0.62), this.blanketTealMat);
+    examBed.position.set(-2.26, floorY + 0.27, 1.98);
+    opdG.add(examBed);
+    const examSheet = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.06, 0.56), this.linenMat);
+    examSheet.position.set(-2.26, floorY + 0.56, 1.98);
+    opdG.add(examSheet);
+    const examPillow = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.42), this.linenMat);
+    examPillow.position.set(-2.78, floorY + 0.62, 1.98);
+    opdG.add(examPillow);
+
+    // Illuminated Wall-Mounted X-Ray Lightbox Viewer flush on Left Wall (x = -3.38)!
+    const xrayTex = createXrayLightboxTexture();
+    const xrayMat = new THREE.MeshStandardMaterial({
+      map: xrayTex,
+      emissiveMap: xrayTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.85,
+      roughness: 0.2
+    });
+    const xrayBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.56, 1.08), xrayMat);
+    xrayBox.position.set(-3.38, floorY + 1.44, 1.02);
+    opdG.add(xrayBox);
+
+    this.tagStation(opdG, 'hearth');
+    this.interiorGroup.add(opdG);
+    this.stationGroups.hearth = opdG;
+
+    // =========================================================================
+    // ROOM 3: DOCTOR'S OFFICE & PHARMACY / LAB (Back-Center: x: -0.68..+1.06, z: -2.44..-0.58)
+    // =========================================================================
+    const docG = new THREE.Group();
+    const docWallR = new THREE.Mesh(new THREE.BoxGeometry(0.1, partH, 1.86), this.ivoryWallMat);
+    docWallR.position.set(1.06, floorY + partH / 2, -1.51);
+    docG.add(docWallR);
+    const docWallF = new THREE.Mesh(new THREE.BoxGeometry(0.88, partH, 0.1), this.ivoryWallMat);
+    docWallF.position.set(-0.24, floorY + partH / 2, -0.58);
+    docG.add(docWallF);
+
+    // Illuminated Pharmacy & Medicine Cabinet along Back Wall stocked with medicine vials!
+    const pharmCab = new THREE.Mesh(new THREE.BoxGeometry(1.52, 1.48, 0.36), deskWhiteMat);
+    pharmCab.position.set(0.18, floorY + 0.74, -2.22);
+    docG.add(pharmCab);
+    for (let v = 0; v < 6; v++) {
+      const vial = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, 0.16, 8),
+        v % 2 === 0 ? this.tealFlaskMat : this.amberFlaskMat
       );
-      monBox.position.set(0.56, 1.06, 0.32);
-      surg.add(monBox);
-      const face = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.025, 10), this.linenMat);
-      face.rotation.z = Math.PI / 2;
-      face.position.set(0.41, 1.08, 0.32);
-      surg.add(face);
-      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.085, 0.02), this.redCrossMat);
-      needle.position.set(0.395, 1.08, 0.32);
-      surg.add(needle);
-      this.monitorNeedle = needle;
+      vial.position.set(-0.36 + v * 0.21, floorY + 1.18, -2.02);
+      docG.add(vial);
     }
 
-    this.tagStation(surg, 'surgery');
-    this.interiorGroup.add(surg);
-    this.stationGroups.surgery = surg;
+    // Executive Doctor's Desk + Dual Medical Chart Monitors + Spinning Lab Centrifuge!
+    const docDesk = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.72, 0.56), m.timber);
+    docDesk.position.set(0.18, floorY + 0.36, -1.52);
+    docDesk.castShadow = true;
+    docG.add(docDesk);
+    const docMon = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.04), this.medicalCyanMat);
+    docMon.position.set(-0.12, floorY + 0.88, -1.62);
+    docG.add(docMon);
+    // Spinning Lab Centrifuge Rotor on right side of Doctor's Lab Desk!
+    const centBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.14, 12), this.chromeMat);
+    centBase.position.set(0.46, floorY + 0.79, -1.52);
+    docG.add(centBase);
+    const rotor = new THREE.Group();
+    rotor.position.set(0.46, floorY + 0.88, -1.52);
+    const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.05), this.medicalCyanMat);
+    rotor.add(rBar);
+    const rBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.24), this.tealFlaskMat);
+    rotor.add(rBar2);
+    docG.add(rotor);
+    this.centrifugeRotor = rotor;
 
-    // --- 4. BRICK-APRON STEAM BOILER STERILIZER HEARTH (far-right back x = +2.84, z = -1.52) ---
-    const hearth = new THREE.Group();
-    hearth.position.set(2.84, floorY, -1.52);
+    this.tagStation(docG, 'apothecary');
+    this.interiorGroup.add(docG);
+    this.stationGroups.apothecary = docG;
 
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.96), m.stone);
-    apron.position.y = 0.04;
-    hearth.add(apron);
-    const boiler = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.38, u.hearth >= 2 ? 1.44 : 1.15, 10),
-      u.hearth === 3 ? m.brass : m.iron
-    );
-    boiler.position.y = u.hearth >= 2 ? 0.76 : 0.62;
-    hearth.add(boiler);
-    const grate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.1), this.emberMat);
-    grate.position.set(-0.31, 0.38, 0);
-    grate.rotation.y = Math.PI / 2;
-    hearth.add(grate);
-    this.emberMesh = grate;
-
-    // Vertical Copper Stovepipe rising straight into ceiling & aligned roof smokestack!
-    const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.12, 1.48, 8),
-      u.hearth >= 2 ? this.copperMat : m.iron
-    );
-    pipe.position.set(0, 1.88, 0);
-    hearth.add(pipe);
-    // Brass pressure dial mounted cleanly on boiler front
-    const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 10), this.linenMat);
-    gauge.rotation.z = Math.PI / 2;
-    gauge.position.set(-0.34, 0.98, 0);
-    hearth.add(gauge);
-
-    for (let s = 0; s < 2; s++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.055, 5, 5), this.steamMat);
-      puff.position.set(0, 1.65 + s * 0.2, 0);
-      hearth.add(puff);
-      this.steamPuffs.push({ mesh: puff, baseX: 0, baseY: 1.54, baseZ: 0, phase: s * 0.5 + 0.1 });
+    // =========================================================================
+    // ROOM 4: FRONT RECEPTION & TRIAGE DESK (Front-Center: x: -0.95..+1.05, z: +0.55..+2.35)
+    // =========================================================================
+    const recG = new THREE.Group();
+    const recDesk = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.92, 0.52), deskWhiteMat);
+    recDesk.position.set(-0.22, floorY + 0.46, 0.96);
+    recDesk.castShadow = true;
+    recG.add(recDesk);
+    const recTrim = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 0.05), this.medicalCyanMat);
+    recTrim.position.set(-0.22, floorY + 0.78, 1.24);
+    recG.add(recTrim);
+    const recCross = createRedCross(0.32, 0.05, this.redCrossMat);
+    recCross.position.set(-0.22, floorY + 0.48, 1.24);
+    recG.add(recCross);
+    // Dual Triage Computers on Reception Desk
+    for (const rx of [-0.54, 0.12]) {
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.04), this.medicalCyanMat);
+      mon.position.set(rx, floorY + 1.06, 0.96);
+      recG.add(mon);
     }
-    this.tagStation(hearth, 'hearth');
-    this.interiorGroup.add(hearth);
-    this.stationGroups.hearth = hearth;
+    // Patient Waiting Chairs neatly aligned on the front-right side of the lobby
+    for (const wz of [1.45, 1.98]) {
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.36), this.blanketTealMat);
+      chair.position.set(1.12, floorY + 0.21, wz);
+      recG.add(chair);
+    }
+    this.interiorGroup.add(recG);
 
-    // --- 5. NURSE RECEPTION & ADMISSION DESK (cleanly right of doorway x = 2.02, z = 1.82!) ---
-    const desk = new THREE.Group();
-    desk.position.set(2.02, floorY, 1.82);
-    const dBody = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.72, 0.44), m.darkTimber);
-    dBody.position.y = 0.36;
-    desk.add(dBody);
-    const dTop = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 0.5), this.ivoryWallMat);
-    dTop.position.y = 0.75;
-    desk.add(dTop);
-    const chart = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.24), this.linenMat);
-    chart.position.set(-0.22, 0.79, 0);
-    chart.rotation.y = 0.18;
-    desk.add(chart);
-    const deskLamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), this.windowMat);
-    deskLamp.position.set(0.34, 0.88, 0);
-    desk.add(deskLamp);
-    this.interiorGroup.add(desk);
+    // =========================================================================
+    // ROOM 5: GENERAL WARD (Right Wing: 4 -> 6 -> 8 Electric Hospital Beds + Monitors + IV Poles!)
+    // =========================================================================
+    const wardG = new THREE.Group();
+    const bedCount = u.beds === 1 ? 4 : u.beds === 2 ? 6 : 8;
+    for (let i = 0; i < bedCount; i++) {
+      const b = HOSPITAL_WARD_BEDS[i];
+      const bg = new THREE.Group();
+      bg.position.set(b.x, floorY, b.z);
+      bg.rotation.y = b.rotY;
+
+      // Modern electric hospital bed frame + crisp white mattress + teal blanket + pillow
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 1.06), this.chromeMat);
+      frame.position.y = 0.2;
+      bg.add(frame);
+      const matt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 1.0), this.linenMat);
+      matt.position.y = 0.42;
+      bg.add(matt);
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.62), this.blanketTealMat);
+      blanket.position.set(0, 0.46, 0.16);
+      bg.add(blanket);
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.22), this.linenMat);
+      pillow.position.set(0, 0.5, -0.34);
+      bg.add(pillow);
+      const headBoard = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.58, 0.06), deskWhiteMat);
+      headBoard.position.set(0, 0.48, -0.52);
+      bg.add(headBoard);
+
+      // Bedside Vital-Signs Monitor + IV Drip Pole (Lv.2+)
+      if (u.beds >= 2) {
+        const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 1.32, 6), this.chromeMat);
+        ivPole.position.set(0.36, 0.66, -0.36);
+        bg.add(ivPole);
+        const ivBag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.04), this.tealFlaskMat);
+        ivBag.position.set(0.36, 1.24, -0.36);
+        bg.add(ivBag);
+      }
+      if (u.beds >= 3) {
+        const monBox = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.06), m.darkCladding);
+        monBox.position.set(-0.36, 0.96, -0.44);
+        bg.add(monBox);
+        const monScreen = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.07), this.ecgGreenMat);
+        monScreen.position.set(-0.36, 0.96, -0.44);
+        bg.add(monScreen);
+      }
+
+      wardG.add(bg);
+    }
+
+    this.tagStation(wardG, 'beds');
+    this.interiorGroup.add(wardG);
+    this.stationGroups.beds = wardG;
   }
 
   update(
@@ -976,7 +980,7 @@ export class HospitalActor {
       }
     }
 
-    // Smooth worker-driven medical equipment inertia!
+    // Smooth doctor-driven surgical lamp, lab centrifuge & ECG heartbeat pulse!
     const hospitalActive = data.doctorsInside > 0 || data.patientsInside > 0;
     this.workSpinFactor = THREE.MathUtils.lerp(
       this.workSpinFactor,
@@ -987,24 +991,13 @@ export class HospitalActor {
       this.centrifugeRotor.rotation.y += dt * 11.5 * this.workSpinFactor;
     }
     if (this.surgicalLampArm) {
-      this.surgicalLampArm.rotation.y = Math.sin(elapsed * 1.4) * 0.22 * this.workSpinFactor;
+      this.surgicalLampArm.rotation.y = Math.sin(elapsed * 1.4) * 0.28 * this.workSpinFactor;
     }
     if (this.monitorNeedle) {
-      this.monitorNeedle.rotation.x =
-        data.patientsInside > 0
-          ? Math.sin(elapsed * 6.5) * 0.85
-          : Math.sin(elapsed * 1.1) * 0.12;
-    }
-    if (this.emberMesh) {
-      this.emberMat.emissiveIntensity = 2.3 + Math.sin(elapsed * 9.0) * 0.35;
-    }
-    for (const sp of this.steamPuffs) {
-      const cyc = (elapsed * 0.62 + sp.phase) % 1;
-      sp.mesh.position.set(sp.baseX, sp.baseY + cyc * 0.42, sp.baseZ);
-      sp.mesh.scale.setScalar(0.75 + cyc * 0.85);
+      const pulse = data.patientsInside > 0 ? 1 + Math.abs(Math.sin(elapsed * 5.8)) * 0.75 : 1;
+      this.monitorNeedle.scale.set(1, pulse, 1);
     }
 
-    // Expanding emerald-gold healing pulse ring on patient cure / medicine batch!
     if (this.pulseTimer < 1) {
       this.pulseTimer = Math.min(1, this.pulseTimer + dt * 1.55);
       this.pulseRing.visible = this.roofOpenFactor > 0.2;
@@ -1014,15 +1007,13 @@ export class HospitalActor {
       this.pulseRing.visible = false;
     }
 
-    // Floating red-cross alert beacon when sick citizens are waiting for treatment!
     this.sickAlertBeacon.visible = anySickWaiting && this.roofOpenFactor < 0.45;
     if (this.sickAlertBeacon.visible) {
       this.sickAlertBeacon.rotation.y = elapsed * 1.9;
-      this.sickAlertBeacon.position.y = 6.95 + Math.sin(elapsed * 4.0) * 0.16;
+      this.sickAlertBeacon.position.y = 5.5 + Math.sin(elapsed * 4.0) * 0.16;
       this.alertRingMat.opacity = 0.45 + Math.sin(elapsed * 4.8) * 0.28;
     }
 
-    // Upgrade beacons cleanly centered above each real interior station
     const showBeacons = this.roofOpenFactor > 0.45;
     this.beaconsGroup.visible = showBeacons;
     if (showBeacons) {
@@ -1044,8 +1035,8 @@ export class HospitalActor {
     }
 
     const warmthGlow: Record<WarmthBand, number> = {
-      warm: 2.2,
-      chilly: 1.55,
+      warm: 2.0,
+      chilly: 1.45,
       cold: 0.9,
       freezing: 0.45
     };

@@ -1334,20 +1334,21 @@ export class CitizenManager {
       c.wardenCoatMesh.visible = rec.role === 'jailer';
       c.farmerApronMesh.visible = rec.role === 'farmer';
 
-      // Burger King 24/7 Shift & Citizen Free Dining Choice Rules:
-      // - BK Night-Shift crew run Burger King through Evening & Bedtime (24/7!) and sleep at Home during Daytime!
-      // - BK Day-Shift crew work Daytime, eat Lunch/Dinner RIGHT AT BURGER KING (never go home), and rest at Night!
+      // 24/7 Shift (Burger King & Hospital ER) & Citizen Free Dining Choice Rules:
+      // - Night-Shift crew (Burger King & Hospital ER Doctors) work Evening & Bedtime (24/7!) and sleep at Home during Daytime!
+      // - Day-Shift BK crew work Daytime, eat Lunch/Dinner RIGHT AT BURGER KING (never go home), and rest at Night!
       // - All other citizens choose freely between dining at Burger King or eating at Home during Lunch/Dinner!
       const isBkEmployee = rec.role === 'cook' && assignedCookhouse !== null;
-      const isBkNightShift = isBkEmployee && rec.workShift === 'night';
+      const isHospitalDoctor = rec.role === 'doctor' && assignedHospital !== null;
+      const isNightShiftWorker = (isBkEmployee || isHospitalDoctor) && rec.workShift === 'night';
       const prefersBurgerKing =
         cookhouses.length > 0 &&
         (isBkEmployee || (rec.id * 5 + (schedulePhase === 'dinner' ? 3 : 0)) % 2 === 0);
 
-      const shouldBeIndoors = isBkNightShift
+      const shouldBeIndoors = isNightShiftWorker
         ? isDayWorkPhase
         : isNightOff || (isMealTime && !prefersBurgerKing);
-      const shouldSleepAtHome = isBkNightShift ? isDayWorkPhase : isBedtime;
+      const shouldSleepAtHome = isNightShiftWorker ? isDayWorkPhase : isBedtime;
       const isInDorm = c.state === 'inside_resting' || c.state === 'inside_sleeping';
       const isInLodge = c.state === 'gearing_indoor' || c.state === 'butchering_indoor';
       const isInCookhouseCook = c.state === 'cooking_indoor' || c.state === 'serving_indoor';
@@ -2439,16 +2440,18 @@ export class CitizenManager {
         continue;
       }
 
-      // --- 2i. HOSPITAL DOCTORS (tending patients & brewing herbal elixir inside!) ---
+      // --- 2i. HOSPITAL DOCTORS (rotating across OT, OPD, Doctor Office/Lab, Front Desk & General Ward!) ---
       if (isInHospitalDoctor && assignedHospital) {
         const dIdx = assignedHospital.doctorsInside;
         assignedHospital.doctorsInside += 1;
         rec.isInside = true;
         rec.isSleeping = false;
+        const rotIdx = (dIdx + Math.floor(elapsed / 7.5)) % HOSPITAL_DOCTOR_SLOTS.length;
+        const docSlot = HOSPITAL_DOCTOR_SLOTS[rotIdx];
         rec.activity =
-          assignedHospital.patientsInside > 0
-            ? 'Treating sick patients in ward'
-            : 'Brewing medicine at apothecary';
+          assignedHospital.patientsInside > 0 && dIdx === 0
+            ? 'Treating sick patients in General Ward'
+            : docSlot.label;
 
         const roofOpen = assignedHospitalActor ? assignedHospitalActor.isRoofOpen() : false;
         c.mesh.visible = roofOpen;
@@ -2467,8 +2470,18 @@ export class CitizenManager {
 
         let arrived = true;
         if (assignedHospitalActor) {
-          const slot = HOSPITAL_DOCTOR_SLOTS[dIdx % HOSPITAL_DOCTOR_SLOTS.length];
-          arrived = this.advanceIndoorWalk(c, slot.x, slot.z, slot.rotY, assignedHospitalActor.group, dt);
+          const targetSlot =
+            assignedHospital.patientsInside > 0 && dIdx === 0
+              ? HOSPITAL_DOCTOR_SLOTS[4] // General Ward Rounds when patients are admitted!
+              : docSlot;
+          arrived = this.advanceIndoorWalk(
+            c,
+            targetSlot.x,
+            targetSlot.z,
+            targetSlot.rotY,
+            assignedHospitalActor.group,
+            dt
+          );
         }
         if (arrived) {
           c.bodyGroup.rotation.set(0, 0, 0);

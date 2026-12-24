@@ -2028,8 +2028,24 @@ export class SettlementSimulation {
     return HOSPITAL_UPGRADES.beds.levels[h.upgrades.beds].doctorSlots;
   }
 
+  getHospitalMaxNightDoctors(h: HospitalData): number {
+    return this.getHospitalMaxDoctors(h);
+  }
+
   getHospitalAssignedDoctors(hospitalId: string): CitizenRecord[] {
     return this.citizenRoster.filter((c) => c.role === 'doctor' && c.workplaceId === hospitalId);
+  }
+
+  getHospitalDayDoctors(hospitalId: string): CitizenRecord[] {
+    return this.citizenRoster.filter(
+      (c) => c.role === 'doctor' && c.workplaceId === hospitalId && c.workShift !== 'night'
+    );
+  }
+
+  getHospitalNightDoctors(hospitalId: string): CitizenRecord[] {
+    return this.citizenRoster.filter(
+      (c) => c.role === 'doctor' && c.workplaceId === hospitalId && c.workShift === 'night'
+    );
   }
 
   getHospitalHealRate(h: HospitalData): number {
@@ -2099,11 +2115,22 @@ export class SettlementSimulation {
     return h;
   }
 
-  assignDoctorToHospital(hospitalId: string): boolean {
+  assignDoctorToHospital(hospitalId: string, shift: 'day' | 'night' = 'day'): boolean {
     const h = this.hospitals.find((e) => e.id === hospitalId);
     if (!h) return false;
-    const assigned = this.getHospitalAssignedDoctors(hospitalId);
-    if (assigned.length >= this.getHospitalMaxDoctors(h)) return false;
+    const shiftDocs =
+      shift === 'night'
+        ? this.getHospitalNightDoctors(hospitalId)
+        : this.getHospitalDayDoctors(hospitalId);
+    const maxSlots =
+      shift === 'night' ? this.getHospitalMaxNightDoctors(h) : this.getHospitalMaxDoctors(h);
+    if (shiftDocs.length >= maxSlots) {
+      this.onToast({
+        text: `${h.name} ${shift === 'night' ? 'Night ER Shift' : 'Day Shift'} is full (${maxSlots})`,
+        tone: 'warn'
+      });
+      return false;
+    }
 
     const candidate =
       this.citizenRoster.find((c) => c.role === 'coal_miner') ??
@@ -2112,16 +2139,28 @@ export class SettlementSimulation {
     if (!candidate) return false;
     candidate.role = 'doctor';
     candidate.workplaceId = hospitalId;
-    candidate.activity = 'Reporting to hospital ward';
+    candidate.workShift = shift;
+    candidate.activity =
+      shift === 'night' ? 'Assigned to 24/7 Night ER shift' : 'Reporting to hospital Day shift';
+    this.onToast({
+      text: `Assigned Dr. ${candidate.name} to ${h.name} (${shift === 'night' ? 'Night ER · 24/7' : 'Day Shift'})`,
+      tone: 'success'
+    });
     return true;
   }
 
-  unassignDoctorFromHospital(hospitalId: string): boolean {
-    const assigned = this.getHospitalAssignedDoctors(hospitalId);
+  unassignDoctorFromHospital(hospitalId: string, shift?: 'day' | 'night'): boolean {
+    const assigned =
+      shift === 'night'
+        ? this.getHospitalNightDoctors(hospitalId)
+        : shift === 'day'
+          ? this.getHospitalDayDoctors(hospitalId)
+          : this.getHospitalAssignedDoctors(hospitalId);
     if (assigned.length === 0) return false;
     const citizen = assigned[assigned.length - 1];
     citizen.role = citizen.id % 2 === 1 ? 'coal_miner' : 'timber_cutter';
     citizen.workplaceId = null;
+    citizen.workShift = undefined;
     citizen.activity = 'Returning to gathering';
     return true;
   }

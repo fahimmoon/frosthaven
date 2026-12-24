@@ -2762,19 +2762,23 @@ function renderInspector(force = false): void {
     const isRoofForced = forceOpenRoofBuildingId === h.id;
     const roofStatus = hActor?.isRoofOpen() ? 'open' : 'auto';
     const doctors = sim.getHospitalAssignedDoctors(h.id);
-    const maxDocs = sim.getHospitalMaxDoctors(h);
+    const dayDocs = sim.getHospitalDayDoctors(h.id);
+    const nightDocs = sim.getHospitalNightDoctors(h.id);
+    const maxDayDocs = sim.getHospitalMaxDoctors(h);
+    const maxNightDocs = sim.getHospitalMaxNightDoctors(h);
+    const is247ER = nightDocs.length > 0;
     const availableCount = sim.citizenRoster.filter((c) => c.role !== 'doctor').length;
     const sickTotal = sim.getSickCount();
     const healRate = sim.getHospitalHealRate(h);
 
     const upgSig = HOSPITAL_UPGRADE_ORDER.map((k) => h.upgrades[k]).join('');
-    const dSig = doctors.map((w) => `${w.id}:${w.activity}`).join('|');
-    const key = `hosp-${h.id}-${hospitalInspectorTab}-${upgSig}-${h.patientsInside}-${h.maxBeds}-${h.medicineStock}-${h.totalCured}-${sickTotal}-${availableCount}-${roofStatus}-${dSig}`;
+    const dSig = doctors.map((w) => `${w.id}:${w.workShift ?? 'day'}:${w.activity}`).join('|');
+    const key = `hosp-${h.id}-${hospitalInspectorTab}-${upgSig}-${h.patientsInside}-${h.maxBeds}-${h.medicineStock}-${h.totalCured}-${dayDocs.length}-${nightDocs.length}-${sickTotal}-${availableCount}-${roofStatus}-${dSig}`;
     if (!force && key === lastInspectorKey) return;
     lastInspectorKey = key;
 
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Grand hospital · Tier ${h.tier} · ${healRate.toFixed(1)} HP/s`;
+    elInspKicker.textContent = `City hospital · ${is247ER ? '24/7 ER Active' : 'Daytime Clinic'} · ${healRate.toFixed(1)} HP/s`;
     elInspTitle.textContent = h.name;
 
     const bedPct = Math.min(100, Math.round((h.patientsInside / Math.max(1, h.maxBeds)) * 100));
@@ -2822,7 +2826,7 @@ function renderInspector(force = false): void {
 
     const tabsHtml = `
       <div class="insp-tabs" style="grid-template-columns:1fr 1fr;">
-        <button class="insp-tab-btn ${hospitalInspectorTab === 'doctors' ? 'active' : ''}" data-htab="doctors">Doctors (${doctors.length}/${maxDocs})</button>
+        <button class="insp-tab-btn ${hospitalInspectorTab === 'doctors' ? 'active' : ''}" data-htab="doctors">Doctors (${dayDocs.length}D / ${nightDocs.length}N)</button>
         <button class="insp-tab-btn ${hospitalInspectorTab === 'upgrades' ? 'active' : ''}" data-htab="upgrades">Upgrades (T${h.tier})</button>
       </div>
     `;
@@ -2832,12 +2836,22 @@ function renderInspector(force = false): void {
       const assignBar = `
         <div class="worker-assign-bar">
           <div>
-            <div class="interior-item-label">Assigned doctors</div>
-            <div class="resident-meta">${doctors.length} of ${maxDocs} slots · ${availableCount} free citizens</div>
+            <div class="interior-item-label">Day shift doctors</div>
+            <div class="resident-meta">${dayDocs.length} of ${maxDayDocs} slots · OPD, OT, Lab & General Ward</div>
           </div>
           <div class="worker-assign-btns">
-            <button class="assign-step-btn" id="btn-unassign-doctor" ${doctors.length <= 0 ? 'disabled' : ''}>−</button>
-            <button class="assign-step-btn add" id="btn-assign-doctor" ${doctors.length >= maxDocs || availableCount <= 0 ? 'disabled' : ''}>+ Assign</button>
+            <button class="assign-step-btn" id="btn-unassign-doctor-day" ${dayDocs.length <= 0 ? 'disabled' : ''}>−</button>
+            <button class="assign-step-btn add" id="btn-assign-doctor-day" ${dayDocs.length >= maxDayDocs || availableCount <= 0 ? 'disabled' : ''}>+ Day</button>
+          </div>
+        </div>
+        <div class="worker-assign-bar" style="margin-top:6px;">
+          <div>
+            <div class="interior-item-label">Extra night ER shift (24/7)</div>
+            <div class="resident-meta">${nightDocs.length} of ${maxNightDocs} slots · On duty all night, sleep daytime</div>
+          </div>
+          <div class="worker-assign-btns">
+            <button class="assign-step-btn" id="btn-unassign-doctor-night" ${nightDocs.length <= 0 ? 'disabled' : ''}>−</button>
+            <button class="assign-step-btn add" id="btn-assign-doctor-night" ${nightDocs.length >= maxNightDocs || availableCount <= 0 ? 'disabled' : ''}>+ Night</button>
           </div>
         </div>
       `;
@@ -2846,7 +2860,7 @@ function renderInspector(force = false): void {
           (w) => `
           <button class="resident-row" data-pick-citizen="${w.id}">
             <div>
-              <div class="resident-name">${w.name}</div>
+              <div class="resident-name">Dr. ${w.name} <span class="rec-badge" style="margin-left:4px;">${w.workShift === 'night' ? 'Night ER 24/7' : 'Day Shift'}</span></div>
               <div class="resident-meta">${w.activity}</div>
             </div>
             <div class="resident-status">
@@ -2859,8 +2873,8 @@ function renderInspector(force = false): void {
         .join('');
       tabBody = `
         ${assignBar}
-        <p class="insp-desc">Sick citizens from any department automatically walk to an open hospital bed for recovery. Doctors tend patients at bedside, run the spinning apothecary centrifuge, and brew medicine vials for faster cures.</p>
-        <div class="interior-list">${rows || '<p class="insp-desc">No doctors assigned yet. Click + Assign above to speed up treatment and brew medicine.</p>'}</div>
+        <p class="insp-desc">5 dedicated hospital rooms: Operation Theater (OT), OPD Consultation Room, Doctor's Office & Lab, Front Reception Desk, and General Ward. Assign Day Shift doctors and Extra Night ER Shift doctors for 24/7 care!</p>
+        <div class="interior-list">${rows || '<p class="insp-desc">No doctors assigned yet. Click + Day or + Night above to staff the hospital.</p>'}</div>
       `;
     } else {
       const cards = HOSPITAL_UPGRADE_ORDER.map((uKey) => {
@@ -2919,11 +2933,17 @@ function renderInspector(force = false): void {
       forceOpenRoofBuildingId = forceOpenRoofBuildingId === h.id ? null : h.id;
       renderInspector(true);
     });
-    elInspBody.querySelector('#btn-assign-doctor')?.addEventListener('click', () => {
-      if (sim.assignDoctorToHospital(h.id)) renderInspector(true);
+    elInspBody.querySelector('#btn-assign-doctor-day')?.addEventListener('click', () => {
+      if (sim.assignDoctorToHospital(h.id, 'day')) renderInspector(true);
     });
-    elInspBody.querySelector('#btn-unassign-doctor')?.addEventListener('click', () => {
-      if (sim.unassignDoctorFromHospital(h.id)) renderInspector(true);
+    elInspBody.querySelector('#btn-unassign-doctor-day')?.addEventListener('click', () => {
+      if (sim.unassignDoctorFromHospital(h.id, 'day')) renderInspector(true);
+    });
+    elInspBody.querySelector('#btn-assign-doctor-night')?.addEventListener('click', () => {
+      if (sim.assignDoctorToHospital(h.id, 'night')) renderInspector(true);
+    });
+    elInspBody.querySelector('#btn-unassign-doctor-night')?.addEventListener('click', () => {
+      if (sim.unassignDoctorFromHospital(h.id, 'night')) renderInspector(true);
     });
     elInspBody.querySelectorAll<HTMLButtonElement>('[data-pick-citizen]').forEach((btn) => {
       btn.addEventListener('click', () => setSelection({ type: 'citizen', id: Number(btn.dataset.pickCitizen) }));
