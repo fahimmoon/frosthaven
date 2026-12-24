@@ -22,11 +22,11 @@ export interface ArmyCampWorkSlot {
  * inspecting quarters, and warming by the boiler kettle.
  */
 export const ARMY_CAMP_WORK_SLOTS: ArmyCampWorkSlot[] = [
-  { x: -1.52, z: 0.32, rotY: 0, kind: 'spar', label: 'Training at tactical simulator' },
-  { x: 0.25, z: -0.32, rotY: Math.PI, kind: 'map', label: 'Monitoring city dispatch radar' },
-  { x: -1.58, z: -0.95, rotY: Math.PI, kind: 'armory', label: 'Checking tactical gear lockers' },
-  { x: 1.18, z: 0.72, rotY: Math.PI / 2, kind: 'bunks', label: 'Filing precinct duty logs' },
-  { x: 1.55, z: -0.82, rotY: Math.PI * 0.75, kind: 'hearth', label: 'Break room coffee & briefing' }
+  { x: -1.78, z: 0.45, rotY: 0, kind: 'spar', label: 'Training at tactical simulator' },
+  { x: 0.25, z: -0.25, rotY: Math.PI, kind: 'map', label: 'Monitoring city dispatch radar' },
+  { x: -1.88, z: -1.05, rotY: Math.PI, kind: 'armory', label: 'Checking tactical gear lockers' },
+  { x: 1.42, z: 0.48, rotY: Math.PI / 2, kind: 'bunks', label: 'Working at police dispatch desk' },
+  { x: 1.85, z: -1.05, rotY: Math.PI * 0.75, kind: 'hearth', label: 'Break room coffee & briefing' }
 ];
 
 /**
@@ -316,32 +316,45 @@ export class ArmyCampActor {
     const rIron = this.cloneRoofMat(m.iron);
     const rBrass = this.cloneRoofMat(m.brass);
 
-    const bodyW = 6.4;
-    const bodyD = 4.65;
-    const bodyH = 2.3;
+    const bodyW = 7.2;
+    const bodyD = 5.2;
+    const bodyH = 2.45;
     const wallT = 0.22;
     const floorY = 0.46;
     const wallY = floorY + bodyH / 2;
     const doorX = 0.25;
 
-    // Architectural concrete foundation plinth + grand modern entry steps
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.34, floorY, bodyD + 0.34), m.concrete);
+    const policeBlueLed = new THREE.MeshStandardMaterial({
+      color: 0x66b8ff,
+      emissive: 0x1d72f2,
+      emissiveIntensity: 2.3,
+      roughness: 0.2
+    });
+    const policeRedLed = new THREE.MeshStandardMaterial({
+      color: 0xff4d4d,
+      emissive: 0xff1f1f,
+      emissiveIntensity: 2.4,
+      roughness: 0.2
+    });
+
+    // Architectural concrete foundation plinth + wide stepped civic entrance
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.24, floorY, bodyD + 0.24), m.concrete);
     plinth.position.set(0, floorY / 2, 0);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     this.shellGroup.add(plinth);
 
-    const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 0.56), m.concrete);
-    step1.position.set(doorX, 0.09, bodyD / 2 + 0.38);
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 0.48), m.concrete);
+    step1.position.set(doorX, 0.08, bodyD / 2 + 0.42);
     this.shellGroup.add(step1);
 
-    const precinctFloorMat = new THREE.MeshStandardMaterial({ color: 0xcfd6de, roughness: 0.45 });
+    const precinctFloorMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, roughness: 0.42 });
     const floor = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.3, 0.05, bodyD - 0.3), precinctFloorMat);
     floor.position.set(0, floorY + 0.025, 0);
     floor.receiveShadow = true;
     this.shellGroup.add(floor);
 
-    // Modern Navy-Slate Precinct Walls + Crisp Architectural Concrete Lower Dado + Police Blue LED Fascia!
+    // Modern Navy-Slate & White-Concrete Architectural Precinct Walls + Bright Plaster Interior Lining!
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), this.oliveWallMat);
     backWall.position.set(0, wallY, -bodyD / 2 + wallT / 2);
     backWall.castShadow = true;
@@ -355,7 +368,7 @@ export class ArmyCampActor {
     rightWall.castShadow = true;
     this.shellGroup.add(rightWall);
 
-    const doorOpenW = 1.56;
+    const doorOpenW = 1.66;
     const fLeftW = bodyW / 2 + doorX - doorOpenW / 2;
     const fLeft = new THREE.Mesh(new THREE.BoxGeometry(fLeftW, bodyH, wallT), this.oliveWallMat);
     fLeft.position.set(-bodyW / 2 + fLeftW / 2, wallY, bodyD / 2 - wallT / 2);
@@ -368,79 +381,113 @@ export class ArmyCampActor {
     lintel.position.set(doorX, floorY + bodyH - 0.22, bodyD / 2 - wallT / 2);
     this.shellGroup.add(lintel);
 
-    // Glowing Police Blue LED architectural fascia bar across the entire front facade + overhead interior LED bar!
-    const policeBlueLed = new THREE.MeshStandardMaterial({
-      color: 0x66b8ff,
-      emissive: 0x1d72f2,
-      emissiveIntensity: 2.3,
-      roughness: 0.2
-    });
-    const frontBlueStrip = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.16, 0.08, 0.06), policeBlueLed);
-    frontBlueStrip.position.set(0, floorY + bodyH - 0.12, bodyD / 2 + 0.04);
-    this.shellGroup.add(frontBlueStrip);
+    // Architectural White-Concrete Upper Facade Trim & Vertical Brushed-Steel Exterior Louvres!
+    const concreteBandFront = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.06, 0.34, 0.08), m.concrete);
+    concreteBandFront.position.set(0, floorY + bodyH - 0.16, bodyD / 2 + 0.03);
+    this.shellGroup.add(concreteBandFront);
 
+    for (const fx of [-3.15, -2.75, -0.95, 1.45, 2.75, 3.15]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, bodyH - 0.2, 0.14), m.iron);
+      fin.position.set(fx, wallY, bodyD / 2 + 0.06);
+      this.shellGroup.add(fin);
+    }
+
+    // Glowing Police Blue LED architectural fascia bar wrapping front & side facades + bright interior walls!
+    const frontBlueStrip = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.12, 0.075, 0.06), policeBlueLed);
+    frontBlueStrip.position.set(0, floorY + bodyH - 0.04, bodyD / 2 + 0.06);
+    this.shellGroup.add(frontBlueStrip);
+    for (const side of [-1, 1]) {
+      const sideStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, bodyD - 0.4), policeBlueLed);
+      sideStrip.position.set(side * (bodyW / 2 + 0.03), floorY + bodyH - 0.04, 0);
+      this.shellGroup.add(sideStrip);
+    }
+
+    // Bright clean light-plaster interior wall linings so the inside feels crisp and architectural!
+    const innerBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.44, bodyH - 0.1, 0.03), m.plasterWall);
+    innerBack.position.set(0, wallY, -bodyD / 2 + wallT + 0.016);
+    this.shellGroup.add(innerBack);
+    const innerLeft = new THREE.Mesh(new THREE.BoxGeometry(0.03, bodyH - 0.1, bodyD - 0.44), m.plasterWall);
+    innerLeft.position.set(-bodyW / 2 + wallT + 0.016, wallY, 0);
+    this.shellGroup.add(innerLeft);
+    const innerRight = new THREE.Mesh(new THREE.BoxGeometry(0.03, bodyH - 0.1, bodyD - 0.44), m.plasterWall);
+    innerRight.position.set(bodyW / 2 - wallT - 0.016, wallY, 0);
+    this.shellGroup.add(innerRight);
+
+    // Overhead cool-white/cyan LED interior light bars along back & side walls
     const interiorLed = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 1.2, 0.045, 0.06), m.ledCyan);
-    interiorLed.position.set(0, floorY + bodyH - 0.16, -bodyD / 2 + wallT + 0.05);
+    interiorLed.position.set(0, floorY + bodyH - 0.14, -bodyD / 2 + wallT + 0.05);
     this.shellGroup.add(interiorLed);
 
-    // Brushed-steel architectural corner pilasters & bright plaster interior walls
+    // Brushed-steel architectural corner pilasters
     for (const cx of [-bodyW / 2 + 0.08, bodyW / 2 - 0.08]) {
       for (const cz of [-bodyD / 2 + 0.08, bodyD / 2 - 0.08]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH + 0.06, 0.24), m.iron);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH + 0.08, 0.24), m.iron);
         post.position.set(cx, wallY, cz);
         this.shellGroup.add(post);
       }
     }
-    const wainBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.44, 0.72, 0.06), m.concrete);
-    wainBack.position.set(0, floorY + 0.38, -bodyD / 2 + wallT + 0.03);
-    this.shellGroup.add(wainBack);
-    const wainLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, bodyD - 0.44), m.concrete);
-    wainLeft.position.set(-bodyW / 2 + wallT + 0.03, floorY + 0.38, 0);
-    this.shellGroup.add(wainLeft);
-    const wainRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, bodyD - 0.44), m.concrete);
-    wainRight.position.set(bodyW / 2 - wallT - 0.03, floorY + 0.38, 0);
-    this.shellGroup.add(wainRight);
 
-    // Modern Cantilevered Police Precinct Entrance Canopy + Illuminated Police Blue Beacon Bar!
-    for (const gx of [doorX - 0.96, doorX + 0.96]) {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.02, 0.16), m.iron);
-      pillar.position.set(gx, floorY + 1.0, bodyD / 2 + 0.56);
+    // Sculpted Cantilevered Modern Police HQ Portico Canopy + Illuminated Sign + Red/Blue Corner Beacons!
+    for (const gx of [doorX - 1.06, doorX + 1.06]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.15, 0.14), m.iron);
+      pillar.position.set(gx, floorY + 1.07, bodyD / 2 + 0.56);
       this.shellGroup.add(pillar);
     }
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.92), m.darkCladding);
-    canopy.position.set(doorX, floorY + 2.04, bodyD / 2 + 0.44);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.16, 0.88), m.darkCladding);
+    canopy.position.set(doorX, floorY + 2.18, bodyD / 2 + 0.44);
     this.shellGroup.add(canopy);
-    const policeSign = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.34, 0.1), policeBlueLed);
-    policeSign.position.set(doorX, floorY + 2.26, bodyD / 2 + 0.88);
+    const policeSign = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.36, 0.1), policeBlueLed);
+    policeSign.position.set(doorX, floorY + 2.42, bodyD / 2 + 0.84);
     this.shellGroup.add(policeSign);
-    // Silver Police Shield emblem centered on the illuminated sign
-    const shield = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), this.steelMat);
-    shield.scale.set(0.9, 1.15, 0.35);
-    shield.position.set(doorX, floorY + 2.26, bodyD / 2 + 0.96);
+    // Sculpted metallic Police Star/Shield emblem + Red/Blue portico corner beacons!
+    const shield = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), this.steelMat);
+    shield.scale.set(0.95, 1.2, 0.35);
+    shield.position.set(doorX, floorY + 2.42, bodyD / 2 + 0.92);
     this.shellGroup.add(shield);
+    const beaconRed = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.1), policeRedLed);
+    beaconRed.position.set(doorX - 1.24, floorY + 2.32, bodyD / 2 + 0.84);
+    this.shellGroup.add(beaconRed);
+    const beaconBlue = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.1), policeBlueLed);
+    beaconBlue.position.set(doorX + 1.24, floorY + 2.32, bodyD / 2 + 0.84);
+    this.shellGroup.add(beaconBlue);
 
-    // Panoramic Precinct Windows
-    const winL = createCampWindow(1.32, 1.12, m.iron, this.windowMat);
-    winL.position.set(-1.85, 1.56, bodyD / 2 + 0.03);
+    // Panoramic Floor-to-Ceiling Precinct Windows (Front & Sides!)
+    const winL = createCampWindow(1.52, 1.28, m.iron, this.windowMat);
+    winL.position.set(-1.86, 1.62, bodyD / 2 + 0.03);
     this.shellGroup.add(winL);
-    const winR = createCampWindow(1.24, 1.12, m.iron, this.windowMat);
-    winR.position.set(2.15, 1.56, bodyD / 2 + 0.03);
+    const winR = createCampWindow(1.38, 1.28, m.iron, this.windowMat);
+    winR.position.set(2.18, 1.62, bodyD / 2 + 0.03);
     this.shellGroup.add(winR);
+    for (const side of [-1, 1]) {
+      const sWin = createCampWindow(1.65, 1.18, m.iron, this.windowMat);
+      sWin.rotation.y = Math.PI / 2;
+      sWin.position.set(side * (bodyW / 2 + 0.03), 1.62, 0);
+      this.shellGroup.add(sWin);
+    }
 
-    // Modern Security Steel Bollards with Blue LED Caps (replacing medieval wooden palisade stakes!)
-    for (const bx of [-3.2, -2.55, 2.55, 3.2]) {
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.85, 10), m.iron);
-      bollard.position.set(bx, 0.425, bodyD / 2 + 0.68);
+    // Modern Security Steel Bollards with Blue LED Caps + Architectural Evergreen Planters (strictly inside z <= +3.65!)
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
+    for (const bx of [-3.35, -2.75, 2.75, 3.35]) {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.82, 10), m.iron);
+      bollard.position.set(bx, 0.41, bodyD / 2 + 0.65);
       bollard.castShadow = true;
       this.shellGroup.add(bollard);
-      const ledCap = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.1, 10), policeBlueLed);
-      ledCap.position.set(bx, 0.82, bodyD / 2 + 0.68);
+      const ledCap = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.1, 10), policeBlueLed);
+      ledCap.position.set(bx, 0.78, bodyD / 2 + 0.65);
       this.shellGroup.add(ledCap);
+    }
+    for (const px of [-2.05, 2.05]) {
+      const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.32, 0.42), m.concrete);
+      pBox.position.set(px, 0.16, bodyD / 2 + 0.56);
+      this.shellGroup.add(pBox);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), bushMat);
+      bush.position.set(px, 0.44, bodyD / 2 + 0.56);
+      this.shellGroup.add(bush);
     }
 
     // Two Clean Concrete Patrol Duty Pads outside the Precinct entrance!
     for (const gp of [ARMY_CAMP_GUARD_POSTS[0], ARMY_CAMP_GUARD_POSTS[1]]) {
-      const matSlab = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.05, 0.54), m.concrete);
+      const matSlab = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.05, 0.52), m.concrete);
       matSlab.position.set(gp.x, 0.03, gp.z);
       this.shellGroup.add(matSlab);
       const trim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), policeBlueLed);
@@ -448,60 +495,89 @@ export class ArmyCampActor {
       this.shellGroup.add(trim);
     }
 
-    // Modern Electric Cruiser Charging Pedestal (replacing medieval horse hitching rail & trough!)
+    // Modern Electric Patrol Cruiser Charging Pedestal
     const chargerGroup = new THREE.Group();
-    chargerGroup.position.set(2.55, 0, bodyD / 2 + 0.42);
-    const chargerBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.12, 0.26), m.darkCladding);
+    chargerGroup.position.set(3.05, 0, bodyD / 2 + 0.32);
+    const chargerBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.12, 0.26), m.darkCladding);
     chargerBody.position.y = 0.56;
     chargerBody.castShadow = true;
     chargerGroup.add(chargerBody);
-    const chargerScreen = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.04), m.ledCyan);
+    const chargerScreen = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.04), m.ledCyan);
     chargerScreen.position.set(0, 0.82, 0.14);
     chargerGroup.add(chargerScreen);
     this.shellGroup.add(chargerGroup);
 
     // Police Civic Flagpole(s) with fluttering Police Blue Flag!
     const flagCount = u.exterior === 3 ? 2 : 1;
-    const flagXs = flagCount === 2 ? [-2.0, 2.05] : [-2.0];
+    const flagXs = flagCount === 2 ? [-1.55, 2.05] : [-1.55];
     for (const fx of flagXs) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 3.85, 8), this.steelMat);
-      pole.position.set(fx, 1.92, bodyD / 2 + 0.72);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 3.95, 8), this.steelMat);
+      pole.position.set(fx, 1.98, bodyD / 2 + 0.72);
       this.shellGroup.add(pole);
       const finial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), this.steelMat);
-      finial.position.set(fx, 3.88, bodyD / 2 + 0.72);
+      finial.position.set(fx, 3.98, bodyD / 2 + 0.72);
       this.shellGroup.add(finial);
       const flag = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.56, 0.03), this.bannerMat);
-      flag.position.set(fx + (fx < 0 ? 0.48 : -0.48), 3.45, bodyD / 2 + 0.72);
+      flag.position.set(fx + (fx < 0 ? 0.48 : -0.48), 3.55, bodyD / 2 + 0.72);
       this.shellGroup.add(flag);
       this.bannerFlags.push(flag);
     }
 
-    // Removable Modern Flat Architectural Civic Roof + Rooftop Communications/Radar Tower!
-    const roofW = bodyW + 0.68;
-    const roofD = bodyD + 0.68;
+    // Removable Modern Flat Architectural Civic Roof + Helipad H-Pad + Radar Dome & Comms Array!
+    const roofW = bodyW + 0.52;
+    const roofD = bodyD + 0.52;
+    const roofY = floorY + bodyH + 0.16;
     const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.26, roofD), rRoof);
-    roofSlab.position.set(0, floorY + bodyH + 0.16, 0);
+    roofSlab.position.set(0, roofY, 0);
     roofSlab.castShadow = true;
     this.roofGroup.add(roofSlab);
 
-    const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.18, 0.12, roofD - 0.18), rSnow);
-    snowRoof.position.set(0, floorY + bodyH + 0.34, 0);
+    const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.18, 0.1, roofD - 0.18), rSnow);
+    snowRoof.position.set(0, roofY + 0.16, 0);
     this.roofGroup.add(snowRoof);
+
+    // Rooftop Police Helipad Circle + Crisp White "H" Marking on Right Roof Deck!
+    const rHeliRing = this.cloneRoofMat(policeBlueLed);
+    const heliRing = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.28, 28), rHeliRing);
+    heliRing.rotation.x = -Math.PI / 2;
+    heliRing.position.set(1.45, roofY + 0.23, 0.1);
+    this.roofGroup.add(heliRing);
+    const rWhite = this.cloneRoofMat(m.plasterWall);
+    for (const hx of [-0.36, 0.36]) {
+      const hLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 1.02), rWhite);
+      hLeg.position.set(1.45 + hx, roofY + 0.23, 0.1);
+      this.roofGroup.add(hLeg);
+    }
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.16), rWhite);
+    hBar.position.set(1.45, roofY + 0.23, 0.1);
+    this.roofGroup.add(hBar);
 
     // Parapet trim around modern flat precinct roof
     const parapetF = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.04, 0.34, 0.1), rIron);
-    parapetF.position.set(0, floorY + bodyH + 0.28, roofD / 2);
+    parapetF.position.set(0, roofY + 0.12, roofD / 2);
     this.roofGroup.add(parapetF);
     void rOlive;
 
-    // Rooftop Communications Control Pod + Sweeping Searchlight!
+    // Rooftop Communications Radar Pod + Twin Antennas + Sweeping Searchlight!
     const wt = new THREE.Group();
-    wt.position.set(-1.75, 4.15, 0.45);
+    wt.position.set(-1.95, roofY + 0.82, 0.35);
     const towerBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 1.35, 1.18),
+      new THREE.BoxGeometry(1.24, 1.35, 1.24),
       u.watchtower === 3 ? rBrass : rIron
     );
     wt.add(towerBase);
+    const radarDome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), rWhite);
+    radarDome.position.set(0, 0.68, 0);
+    wt.add(radarDome);
+    // Twin stainless steel comms antenna masts + red aviation beacon
+    for (const ax of [-0.46, 0.46]) {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.45, 6), rIron);
+      mast.position.set(ax, 1.38, -0.42);
+      wt.add(mast);
+    }
+    const avBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), this.cloneRoofMat(policeRedLed));
+    avBeacon.position.set(0.46, 2.12, -0.42);
+    wt.add(avBeacon);
     const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.55, 4), rRoof);
     towerRoof.rotation.y = Math.PI / 4;
     towerRoof.position.set(0, 1.26, 0);
@@ -591,33 +667,33 @@ export class ArmyCampActor {
     runnerTrimR.position.set(0.81, floorY + 0.012, 0.72);
     this.interiorGroup.add(runnerTrimR);
 
-    // Multi-Screen Digital CCTV & 911 Dispatch Wall Monitor on Back Wall!
-    const cctvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.78, 0.06), m.darkCladding);
-    cctvFrame.position.set(0.25, floorY + 1.56, -2.06);
+    // Multi-Screen Digital CCTV & 911 Dispatch Wall Monitor flush on expanded Back Wall (z = -2.32)!
+    const cctvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.84, 0.06), m.darkCladding);
+    cctvFrame.position.set(0.25, floorY + 1.62, -2.32);
     this.interiorGroup.add(cctvFrame);
     for (let sx = -1; sx <= 1; sx++) {
       for (let sy = 0; sy <= 1; sy++) {
         const mon = new THREE.Mesh(
-          new THREE.BoxGeometry(0.4, 0.28, 0.04),
+          new THREE.BoxGeometry(0.44, 0.3, 0.04),
           (sx + sy) % 2 === 0 ? m.ledCyan : policeBlueLed
         );
-        mon.position.set(0.25 + sx * 0.44, floorY + 1.42 + sy * 0.31, -2.02);
+        mon.position.set(0.25 + sx * 0.48, floorY + 1.46 + sy * 0.34, -2.28);
         this.interiorGroup.add(mon);
       }
     }
 
-    // Modern Police Crest Plaque on Right Wall
-    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.52), this.bannerMat);
-    plaque.position.set(2.94, floorY + 1.52, 0.55);
+    // Modern Police Crest Plaque flush on expanded Right Wall (x = +3.32)
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.66, 0.56), this.bannerMat);
+    plaque.position.set(3.32, floorY + 1.56, 0.55);
     this.interiorGroup.add(plaque);
-    const shieldEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), this.steelMat);
+    const shieldEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), this.steelMat);
     shieldEmblem.scale.set(0.3, 1.1, 0.9);
-    shieldEmblem.position.set(2.9, floorY + 1.52, 0.55);
+    shieldEmblem.position.set(3.28, floorY + 1.56, 0.55);
     this.interiorGroup.add(shieldEmblem);
 
     // --- 1. MODERN TACTICAL ARMORY VAULT (CARBINES, RIOT SHIELDS & KEVLAR VESTS!) ---
     const armory = new THREE.Group();
-    armory.position.set(-1.72, floorY, -1.56);
+    armory.position.set(-2.05, floorY, -1.82);
 
     // Brushed-steel biometric gun locker cabinet
     const lockerBack = new THREE.Mesh(new THREE.BoxGeometry(2.04, 1.58, 0.24), m.darkCladding);
@@ -685,7 +761,7 @@ export class ArmyCampActor {
 
     // --- 2. DIGITAL 911 DISPATCH & HOLOGRAPHIC CITY RADAR TABLE (back-center) ---
     const cmd = new THREE.Group();
-    cmd.position.set(0.25, floorY, -1.08);
+    cmd.position.set(0.25, floorY, -1.24);
     const tBase = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.74, 1.04), m.darkCladding);
     tBase.position.y = 0.37;
     cmd.add(tBase);
@@ -740,7 +816,7 @@ export class ArmyCampActor {
 
     // --- 3. MODERN TACTICAL TARGET & SIM TRAINING LANE (front-left) ---
     const simBase = new THREE.Group();
-    simBase.position.set(-1.52, floorY, 1.08);
+    simBase.position.set(-1.88, floorY, 1.16);
     const gymMat = new THREE.Mesh(
       new THREE.BoxGeometry(1.56, 0.04, 1.48),
       new THREE.MeshStandardMaterial({ color: 0x253549, roughness: 0.82 })
@@ -776,45 +852,72 @@ export class ArmyCampActor {
     this.interiorGroup.add(simBase);
     this.stationGroups.watchtower = simBase;
 
-    // --- 4. MODERN OFFICER BRIEFING WORKSTATIONS & DUTY LOCKERS (right wing) ---
+    // --- 4. SPACIOUSLY ARRANGED MODERN POLICE WORKSTATIONS & SWIVEL CHAIRS (right wing) ---
     const bunks = new THREE.Group();
-    bunks.position.set(2.0, floorY, 0.58);
+    bunks.position.set(2.25, floorY, 0.62);
     const zoneRug = new THREE.Mesh(
-      new THREE.BoxGeometry(1.56, 0.015, 2.04),
-      new THREE.MeshStandardMaterial({ color: 0x263242, roughness: 0.85 })
+      new THREE.BoxGeometry(1.88, 0.015, 2.38),
+      new THREE.MeshStandardMaterial({ color: 0x243142, roughness: 0.85 })
     );
-    zoneRug.position.set(-0.1, 0.01, 0);
+    zoneRug.position.set(-0.08, 0.01, 0);
     bunks.add(zoneRug);
 
-    const deskCount = u.barracks === 1 ? 2 : 3;
-    for (let i = 0; i < deskCount; i++) {
-      const bz = -0.68 + i * 0.68;
-      // Sleek modern police workstation desk + glowing laptop!
-      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.06, 0.5), m.timber);
-      desk.position.set(0.05, 0.68, bz);
+    const deskTopMat = new THREE.MeshStandardMaterial({ color: 0xe2e7ed, roughness: 0.36, metalness: 0.1 });
+    const deskPositions = u.barracks === 1 ? [-0.52, 0.58] : [-0.62, 0.58];
+    deskPositions.forEach((bz) => {
+      // Sleek matte-white & brushed-steel modern police workstation desk with generous aisle clearance!
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.06, 0.62), deskTopMat);
+      desk.position.set(0.08, 0.72, bz);
+      desk.castShadow = true;
       bunks.add(desk);
-      for (const lx of [-0.46, 0.56]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.66, 0.44), m.iron);
-        leg.position.set(lx, 0.33, bz);
+      // Brushed-steel side frame legs + modesty panel
+      for (const lx of [-0.52, 0.68]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.7, 0.54), m.iron);
+        leg.position.set(lx, 0.35, bz);
         bunks.add(leg);
       }
-      const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.03), m.ledCyan);
-      laptop.position.set(0.18, 0.8, bz - 0.06);
-      laptop.rotation.x = -0.22;
-      bunks.add(laptop);
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.54, 0.46), m.darkCladding);
+      ped.position.set(0.5, 0.28, bz);
+      bunks.add(ped);
 
-      // Ergonomic matte-slate officer chair
-      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.28), m.darkCladding);
-      chair.position.set(-0.56, 0.24, bz);
+      // Dual glowing cyan CAD dispatch monitors + sleek keyboard on each desk!
+      for (const mx of [-0.14, 0.22]) {
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.05), m.iron);
+        stand.position.set(mx, 0.81, bz - 0.14);
+        bunks.add(stand);
+        const mon = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.03), m.ledCyan);
+        mon.position.set(mx, 0.92, bz - 0.12);
+        mon.rotation.x = -0.16;
+        bunks.add(mon);
+      }
+      const kb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.12), m.darkCladding);
+      kb.position.set(0.04, 0.76, bz + 0.1);
+      bunks.add(kb);
+
+      // Sculpted Ergonomic Police Swivel Chair neatly tucked on the aisle side!
+      const chair = new THREE.Group();
+      chair.position.set(-0.68, 0, bz + 0.05);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.05, 8), m.iron);
+      base.position.y = 0.04;
+      chair.add(base);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 6), m.iron);
+      stem.position.y = 0.22;
+      chair.add(stem);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.34), kevlarMat);
+      seat.position.y = 0.4;
+      chair.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.32), kevlarMat);
+      back.position.set(-0.15, 0.62, 0);
+      chair.add(back);
       bunks.add(chair);
-    }
+    });
     this.tagStation(bunks, 'barracks');
     this.interiorGroup.add(bunks);
     this.stationGroups.barracks = bunks;
 
     // --- 5. MODERN PRECINCT BREAK ROOM & COFFEE BAR (back-right) ---
     const hearth = new THREE.Group();
-    hearth.position.set(2.15, floorY, -1.25);
+    hearth.position.set(2.42, floorY, -1.68);
     const counter = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.82, 0.72), m.darkCladding);
     counter.position.set(0, 0.41, 0);
     hearth.add(counter);
