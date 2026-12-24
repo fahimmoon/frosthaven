@@ -55,8 +55,13 @@ export class HunterLodgeActor {
   private flames: THREE.Mesh[] = [];
   private steamPuffs: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }> = [];
   private grindWheel: THREE.Object3D | null = null;
+  private slicerCarriage: THREE.Object3D | null = null;
   private butcherCleaver: THREE.Object3D | null = null;
   private scaleBeam: THREE.Object3D | null = null;
+  private rotisserieSpit: THREE.Object3D | null = null;
+  private checkoutItems: Array<{ mesh: THREE.Mesh; offset: number }> = [];
+  private scannerLedMat: THREE.MeshStandardMaterial | null = null;
+  private sealerLedMat: THREE.MeshStandardMaterial | null = null;
   private workSpinFactor = 0;
   private pulseTimer = 1;
   private outputPop = 1;
@@ -262,17 +267,17 @@ export class HunterLodgeActor {
     const rWindow = this.cloneRoofMat(this.windowMat);
     const rLedWarm = this.cloneRoofMat(m.ledWarm);
 
-    const bodyW = 6.2;
-    const bodyH = 2.25;
-    const bodyD = 4.6;
+    const bodyW = 7.1;
+    const bodyH = 2.4;
+    const bodyD = 5.1;
     const wallT = 0.2;
     const floorY = 0.46;
     const wallY = floorY + bodyH / 2;
     const doorX = 0.25;
 
-    // 1. Architectural concrete plinth & clean terrazzo shop floor
+    // 1. Architectural concrete plinth, zoned terrazzo shop floor & warm oak shopper boulevard
     const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(bodyW + 0.34, floorY, bodyD + 0.34),
+      new THREE.BoxGeometry(bodyW + 0.26, floorY, bodyD + 0.26),
       m.concrete
     );
     plinth.position.set(0, floorY / 2, 0);
@@ -287,6 +292,23 @@ export class HunterLodgeActor {
     floorBoard.position.set(0, floorY + 0.025, 0);
     floorBoard.receiveShadow = true;
     this.shellGroup.add(floorBoard);
+
+    // Warm oak recessed central shopper walkway & subtle charcoal service zone border
+    const oakAisle = new THREE.Mesh(
+      new THREE.BoxGeometry(2.3, 0.014, bodyD - 0.85),
+      m.interiorFloor
+    );
+    oakAisle.position.set(0.25, floorY + 0.056, 0);
+    oakAisle.receiveShadow = true;
+    this.shellGroup.add(oakAisle);
+
+    const prepZone = new THREE.Mesh(
+      new THREE.BoxGeometry(2.25, 0.014, bodyD - 0.9),
+      m.concrete
+    );
+    prepZone.position.set(-2.12, floorY + 0.056, 0);
+    prepZone.receiveShadow = true;
+    this.shellGroup.add(prepZone);
 
     // 2. Modern Dark-Slate Composite Storefront Walls + Warm Cedar Accent Siding + White Plaster Interior
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, wallT), m.darkCladding);
@@ -377,85 +399,80 @@ export class HunterLodgeActor {
     leftWin.position.set(-bodyW / 2 - 0.03, 1.58, 0);
     this.shellGroup.add(leftWin);
 
-    // 3. Modern Cantilevered Market Canopy, Illuminated Shop Sign & Concrete Forecourt
+    // 3. Modern Cantilevered Market Canopy, Illuminated Shop Sign & Landscaped Plaza (strictly inside z <= +3.72!)
     const porchDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(u.exterior >= 2 ? 3.2 : 2.65, 0.34, 1.18),
+      new THREE.BoxGeometry(u.exterior >= 2 ? 3.45 : 2.85, 0.34, 0.92),
       m.concrete
     );
-    porchDeck.position.set(doorX, 0.2, bodyD / 2 + 0.58);
+    porchDeck.position.set(doorX, 0.2, bodyD / 2 + 0.46);
     porchDeck.castShadow = true;
     porchDeck.receiveShadow = true;
     this.shellGroup.add(porchDeck);
 
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.15, 0.44), m.concrete);
-    step.position.set(doorX, 0.075, bodyD / 2 + 1.28);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.15, 0.34), m.concrete);
+    step.position.set(doorX, 0.075, bodyD / 2 + 1.04);
     this.shellGroup.add(step);
 
-    const postOffset = u.exterior >= 2 ? 1.42 : 1.18;
+    const postOffset = u.exterior >= 2 ? 1.54 : 1.24;
     for (const side of [-1, 1]) {
-      const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.0, 0.11), m.iron);
-      pPost.position.set(doorX + side * postOffset, 1.35, bodyD / 2 + 1.04);
+      const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.08, 0.11), m.iron);
+      pPost.position.set(doorX + side * postOffset, 1.38, bodyD / 2 + 0.86);
       pPost.castShadow = true;
       this.shellGroup.add(pPost);
     }
 
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.14, 1.34), m.darkCladding);
-    awning.position.set(doorX, 2.42, bodyD / 2 + 0.66);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.14, 1.12), m.darkCladding);
+    awning.position.set(doorX, 2.52, bodyD / 2 + 0.56);
     awning.castShadow = true;
     this.shellGroup.add(awning);
 
-    const awningLed = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.04, 0.06), m.ledWarm);
-    awningLed.position.set(doorX, 2.34, bodyD / 2 + 1.26);
+    const awningLed = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.04, 0.06), m.ledWarm);
+    awningLed.position.set(doorX, 2.44, bodyD / 2 + 1.08);
     this.shellGroup.add(awningLed);
 
-    const awningSnow = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 1.24), m.snowRoof);
-    awningSnow.position.set(doorX, 2.52, bodyD / 2 + 0.66);
+    const awningSnow = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 1.04), m.snowRoof);
+    awningSnow.position.set(doorX, 2.62, bodyD / 2 + 0.56);
     this.shellGroup.add(awningSnow);
 
-    // Modern Illuminated Market Signboard mounted cleanly above the awning!
-    const signBox = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.44, 0.14), m.darkCladding);
-    signBox.position.set(doorX, 2.74, bodyD / 2 + 1.22);
+    // Modern Illuminated Market Signboard with Warm & Cyan LED accent strips!
+    const signBox = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.46, 0.14), m.darkCladding);
+    signBox.position.set(doorX, 2.86, bodyD / 2 + 1.02);
     this.shellGroup.add(signBox);
-    const signFace = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.3, 0.05), shopSignAccent);
-    signFace.position.set(doorX, 2.74, bodyD / 2 + 1.29);
+    const signFace = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.32, 0.05), shopSignAccent);
+    signFace.position.set(doorX, 2.86, bodyD / 2 + 1.09);
     this.shellGroup.add(signFace);
-    const signBar = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.06, 0.04), m.ledWarm);
-    signBar.position.set(doorX, 2.74, bodyD / 2 + 1.32);
+    const signBar = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 0.04), m.ledWarm);
+    signBar.position.set(doorX, 2.9, bodyD / 2 + 1.12);
     this.shellGroup.add(signBar);
+    const signSubBar = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.035, 0.04), m.ledCyan);
+    signSubBar.position.set(doorX, 2.78, bodyD / 2 + 1.12);
+    this.shellGroup.add(signSubBar);
 
-    // Modern Sidewalk Produce Display Bench & Insulated Cold-Delivery Pod (strictly inside plot!)
-    const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.42), m.timber);
-    benchSeat.position.set(-1.95, 0.42, bodyD / 2 + 0.88);
-    this.shellGroup.add(benchSeat);
-    for (const bx of [-2.4, -1.5]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.36), m.iron);
-      leg.position.set(bx, 0.2, bodyD / 2 + 0.88);
-      this.shellGroup.add(leg);
+    // Modern Landscaped Cedar Planter Boxes with Ornamental Evergreens flanking the entrance!
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2f6a4f, roughness: 0.82 });
+    for (const px of [-2.45, 2.75]) {
+      const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.48), m.timber);
+      pBox.position.set(px, 0.2, bodyD / 2 + 0.62);
+      pBox.castShadow = true;
+      this.shellGroup.add(pBox);
+      for (const ox of [-0.24, 0.24]) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), shrubMat);
+        bush.position.set(px + ox, 0.48, bodyD / 2 + 0.62);
+        this.shellGroup.add(bush);
+      }
     }
 
-    // Commercial Outdoor Condenser & Cold-Delivery Locker on right wall (|x| <= 3.65)
-    const chillerUnit = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.92, 1.24), m.concrete);
-    chillerUnit.position.set(bodyW / 2 + 0.26, 0.5, 0.15);
-    chillerUnit.castShadow = true;
-    this.shellGroup.add(chillerUnit);
-    for (const fz of [-0.18, 0.48]) {
-      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 12), m.darkCladding);
-      fan.rotation.z = Math.PI / 2;
-      fan.position.set(bodyW / 2 + 0.5, 0.56, fz);
-      this.shellGroup.add(fan);
-    }
-
-    // Fitted Modern Concrete Courtyard & LED Yard Bollards (strictly inside |x|<=3.7, z in [-2.75, +3.75])
+    // Fitted Modern Concrete Plaza & LED Yard Bollards (strictly inside |x|<=3.7, z in [-2.75, +3.75])
     if (u.exterior >= 2) {
-      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.09, 5.9), m.concrete);
-      apron.position.set(0, 0.03, 0.4);
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.08, 6.25), m.concrete);
+      apron.position.set(0, 0.03, 0.45);
       apron.receiveShadow = true;
       this.shellGroup.add(apron);
-      this.addYardLamp(-2.75, bodyD / 2 + 0.92);
+      this.addYardLamp(-3.28, bodyD / 2 + 0.78);
     }
 
     if (u.exterior >= 3) {
-      const terrace = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 6.5), m.concrete);
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.07, 6.45), m.concrete);
       terrace.position.set(0, 0.02, 0.5);
       terrace.receiveShadow = true;
       this.shellGroup.add(terrace);
@@ -467,7 +484,7 @@ export class HunterLodgeActor {
         bLed.position.set(bx, 0.44, 3.55);
         this.shellGroup.add(bLed);
       }
-      this.addYardLamp(2.85, bodyD / 2 + 0.92);
+      this.addYardLamp(3.28, bodyD / 2 + 0.78);
     }
 
     // 4. REMOVABLE MODERN ARCHITECTURAL MONOPITCH SHOP ROOF
@@ -579,6 +596,9 @@ export class HunterLodgeActor {
     this.stationGroups = {};
     this.flames = [];
     this.steamPuffs = [];
+    this.checkoutItems = [];
+    this.slicerCarriage = null;
+    this.rotisserieSpit = null;
     const floorY = 0.51;
     const m = this.mats;
 
@@ -589,6 +609,7 @@ export class HunterLodgeActor {
       roughness: 0.24,
       metalness: 0.85
     });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.72 });
     const caseGlassMat = new THREE.MeshStandardMaterial({
       color: 0xc8ecff,
       transparent: true,
@@ -596,55 +617,97 @@ export class HunterLodgeActor {
       roughness: 0.1,
       metalness: 0.15
     });
+    this.scannerLedMat = new THREE.MeshStandardMaterial({
+      color: 0xff4545,
+      emissive: 0xff1e1e,
+      emissiveIntensity: 2.6
+    });
+    this.sealerLedMat = new THREE.MeshStandardMaterial({
+      color: 0x7be8ff,
+      emissive: 0x22c8f0,
+      emissiveIntensity: 2.2
+    });
     const shelfGoodsColors = [0xc25438, 0x3b6e58, 0xd49e46, 0x385878, 0xe8dfd0];
 
-    // --- AMBIENT MODERN SHOP DECOR (Entry Mat, Potted Plant, Illuminated Price Board, POS Checkout!) ---
+    // --- AMBIENT MODERN SUPERMARKET CHECKOUT & SMART DEVICES ---
     const decor = new THREE.Group();
     const doormat = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, 0.02, 0.52),
+      new THREE.BoxGeometry(1.22, 0.02, 0.52),
       new THREE.MeshStandardMaterial({ color: 0x363e47, roughness: 0.95 })
     );
-    doormat.position.set(0.25, floorY + 0.012, 1.76);
+    doormat.position.set(0.25, floorY + 0.012, 1.98);
     decor.add(doormat);
 
-    // Modern POS Checkout Counter (front-right near entrance: x = +1.95, z = +1.15)
-    const posCounter = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.86, 0.62), m.darkCladding);
-    posCounter.position.set(1.95, floorY + 0.43, 1.15);
+    // Modern Smart Checkout Lane with Moving Conveyor Belt, Dual POS Screens & Red Laser Scanner!
+    const posCounter = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.86, 0.72), m.darkCladding);
+    posCounter.position.set(2.18, floorY + 0.43, 1.38);
     posCounter.castShadow = true;
     decor.add(posCounter);
-    const posTop = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.06, 0.66), m.timber);
-    posTop.position.set(1.95, floorY + 0.89, 1.15);
+    const posTop = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.06, 0.76), m.timber);
+    posTop.position.set(2.18, floorY + 0.89, 1.38);
     decor.add(posTop);
-    const posStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), m.iron);
-    posStand.position.set(1.85, floorY + 1.0, 1.12);
-    decor.add(posStand);
-    const posScreen = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.04), m.ledCyan);
-    posScreen.position.set(1.85, floorY + 1.14, 1.12);
-    posScreen.rotation.x = -0.25;
-    decor.add(posScreen);
 
-    // Wall-mounted Illuminated Market Menu & Fresh Prices Board on Right Wall
-    const menuFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 1.28), m.darkCladding);
-    menuFrame.position.set(2.85, floorY + 1.52, 0.62);
-    decor.add(menuFrame);
-    for (let li = 0; li < 3; li++) {
-      const mLine = new THREE.Mesh(
-        new THREE.BoxGeometry(0.07, 0.06, 0.96),
-        li === 0 ? m.ledWarm : wrapMat
+    // Moving Black Checkout Conveyor Belt + 3 Sliding Grocery Items!
+    const beltTrack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.025, 0.42), beltMat);
+    beltTrack.position.set(2.44, floorY + 0.93, 1.38);
+    decor.add(beltTrack);
+    for (let ci = 0; ci < 3; ci++) {
+      const itemMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.14, 0.16),
+        new THREE.MeshStandardMaterial({ color: shelfGoodsColors[ci % shelfGoodsColors.length], roughness: 0.5 })
       );
-      mLine.position.set(2.84, floorY + 1.72 - li * 0.18, 0.62);
+      itemMesh.position.set(2.44, floorY + 1.02, 1.38);
+      decor.add(itemMesh);
+      this.checkoutItems.push({ mesh: itemMesh, offset: ci / 3 });
+    }
+
+    // Barcode Scanner Window with Pulsing Red Laser Beam + Dual Glowing Cyan POS Touchscreens!
+    const scannerBed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.22), this.scannerLedMat);
+    scannerBed.position.set(1.88, floorY + 0.93, 1.38);
+    decor.add(scannerBed);
+
+    for (const sx of [1.56, 1.82]) {
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.1), m.iron);
+      stand.position.set(sx, floorY + 1.0, 1.18);
+      decor.add(stand);
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.035), m.ledCyan);
+      screen.position.set(sx, floorY + 1.14, 1.18);
+      screen.rotation.x = -0.26;
+      decor.add(screen);
+    }
+
+    // Stacked Metallic Shopping Baskets beside entrance
+    for (let bi = 0; bi < 3; bi++) {
+      const basket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.14, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xc25438, roughness: 0.55 })
+      );
+      basket.position.set(1.16, floorY + 0.08 + bi * 0.12, 1.92);
+      decor.add(basket);
+    }
+
+    // Wall-mounted Illuminated Digital Market Specials & Live Pricing Screen on Right Wall
+    const menuFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.84, 1.56), m.darkCladding);
+    menuFrame.position.set(3.32, floorY + 1.56, 0.48);
+    decor.add(menuFrame);
+    for (let li = 0; li < 4; li++) {
+      const mLine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.065, 1.24),
+        li === 0 ? m.ledCyan : li === 1 ? m.ledWarm : wrapMat
+      );
+      mLine.position.set(3.31, floorY + 1.8 - li * 0.16, 0.48);
       decor.add(mLine);
     }
 
     // Potted Indoor Plant beside entry door
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.28, 10), wrapMat);
-    pot.position.set(1.12, floorY + 0.14, 1.78);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.3, 10), wrapMat);
+    pot.position.set(-0.62, floorY + 0.15, 1.98);
     decor.add(pot);
     const foliage = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.22, 0),
+      new THREE.DodecahedronGeometry(0.24, 0),
       new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.82 })
     );
-    foliage.position.set(1.12, floorY + 0.42, 1.78);
+    foliage.position.set(-0.62, floorY + 0.44, 1.98);
     decor.add(foliage);
 
     decor.traverse((ch) => {
@@ -652,46 +715,45 @@ export class HunterLodgeActor {
     });
     this.interiorGroup.add(decor);
 
-    // --- 1. REFRIGERATED GLASS BUTCHER & FRESH DISPLAY COUNTER (x = -1.55, z = -0.45) ---
+    // --- 1. AUTOMATED BUTCHER & GOURMET DELI COUNTER (x = -1.92, z = -0.58) ---
     const butcher = new THREE.Group();
-    butcher.position.set(-1.55, floorY, -0.45);
+    butcher.position.set(-1.92, floorY, -0.58);
 
-    const caseW = u.butcher === 1 ? 1.48 : u.butcher === 2 ? 1.85 : 2.15;
-    const caseBase = new THREE.Mesh(new THREE.BoxGeometry(caseW, 0.72, 0.92), m.darkCladding);
+    const caseW = u.butcher === 1 ? 1.72 : u.butcher === 2 ? 2.1 : 2.38;
+    const caseBase = new THREE.Mesh(new THREE.BoxGeometry(caseW, 0.72, 0.96), m.darkCladding);
     caseBase.position.y = 0.36;
     caseBase.castShadow = true;
     butcher.add(caseBase);
 
-    const trayTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.08, 0.06, 0.84), steelMat);
+    const trayTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.08, 0.06, 0.88), steelMat);
     trayTop.position.y = 0.75;
     butcher.add(trayTop);
 
-    // Display cuts & wrapped gourmet packages on stainless chilled tray
-    const cutCount = u.butcher === 1 ? 2 : u.butcher === 2 ? 3 : 4;
+    const cutCount = u.butcher === 1 ? 3 : 4;
     for (let i = 0; i < cutCount; i++) {
-      const mx = -caseW * 0.34 + (i / Math.max(1, cutCount - 1)) * (caseW * 0.68);
-      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.44), wrapMat);
-      tray.position.set(mx, 0.8, 0);
+      const mx = -caseW * 0.35 + (i / Math.max(1, cutCount - 1)) * (caseW * 0.7);
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.46), wrapMat);
+      tray.position.set(mx, 0.8, 0.05);
       butcher.add(tray);
-      const cut = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.28), meatMat);
-      cut.position.set(mx, 0.86, 0);
+      const cut = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 0.28), meatMat);
+      cut.position.set(mx, 0.86, 0.05);
       butcher.add(cut);
     }
 
     // Transparent Glass Display Sneeze-Guard + Chilled Interior LED Bar!
-    const glassFront = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.44, 0.04), caseGlassMat);
-    glassFront.position.set(0, 0.98, 0.42);
+    const glassFront = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.46, 0.04), caseGlassMat);
+    glassFront.position.set(0, 0.99, 0.44);
     butcher.add(glassFront);
-    const glassTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.04, 0.62), caseGlassMat);
-    glassTop.position.set(0, 1.2, 0.14);
+    const glassTop = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.06, 0.04, 0.64), caseGlassMat);
+    glassTop.position.set(0, 1.22, 0.15);
     butcher.add(glassTop);
     const caseLed = new THREE.Mesh(new THREE.BoxGeometry(caseW - 0.18, 0.03, 0.04), m.ledWarm);
-    caseLed.position.set(0, 1.18, 0.38);
+    caseLed.position.set(0, 1.2, 0.4);
     butcher.add(caseLed);
 
     // Animated Butcher Cleaver on back stainless prep shelf
     const cleaverPivot = new THREE.Group();
-    cleaverPivot.position.set(-0.22, 0.88, -0.34);
+    cleaverPivot.position.set(-0.32, 0.88, -0.34);
     const cHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.2, 6), m.darkTimber);
     cHandle.rotation.z = Math.PI / 2;
     cHandle.position.set(-0.09, 0.08, 0);
@@ -702,9 +764,9 @@ export class HunterLodgeActor {
     butcher.add(cleaverPivot);
     this.butcherCleaver = cleaverPivot;
 
-    // Digital / Precision Balance Scale on counter edge
+    // Precision Hanging/Countertop Balance Scale
     const scaleGroup = new THREE.Group();
-    scaleGroup.position.set(caseW * 0.42, 1.24, 0.12);
+    scaleGroup.position.set(caseW * 0.36, 1.28, 0.12);
     const scaleBeam = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.028, 0.036), steelMat);
     scaleGroup.add(scaleBeam);
     this.scaleBeam = scaleBeam;
@@ -715,107 +777,149 @@ export class HunterLodgeActor {
     }
     butcher.add(scaleGroup);
 
-    // Compact Electric Knife Sharpener / Slicer Wheel beside prep counter
-    const grindStand = new THREE.Group();
-    grindStand.position.set(caseW * 0.56, 0, -0.16);
-    const gFrame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.44), m.darkCladding);
-    gFrame.position.y = 0.34;
-    grindStand.add(gFrame);
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 14), steelMat);
+    // Automated Stainless Deli Slicer (Spinning Circular Blade + Reciprocating Meat Carriage!)
+    const slicerStand = new THREE.Group();
+    slicerStand.position.set(caseW * 0.56, 0, -0.12);
+    const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.72, 0.52), m.darkCladding);
+    sBody.position.y = 0.36;
+    slicerStand.add(sBody);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 16), steelMat);
     wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(0, 0.72, 0);
-    grindStand.add(wheel);
+    wheel.position.set(0, 0.86, 0);
+    slicerStand.add(wheel);
     this.grindWheel = wheel;
-    butcher.add(grindStand);
+    const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.24), meatMat);
+    carriage.position.set(0.1, 0.82, 0);
+    slicerStand.add(carriage);
+    this.slicerCarriage = carriage;
+    // Vacuum-Sealer & Digital Telemetry LED indicator beside slicer
+    const sealerLed = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), this.sealerLedMat);
+    sealerLed.position.set(0, 0.62, 0.27);
+    slicerStand.add(sealerLed);
+    butcher.add(slicerStand);
 
     this.tagStation(butcher, 'butcher');
     this.interiorGroup.add(butcher);
     this.stationGroups.butcher = butcher;
 
-    // --- 2. COMMERCIAL WALK-IN COLD STORAGE COOLER (front-left x = -1.75, z = +1.18) ---
+    // --- 2. WALK-IN COLD ROOM & DUAL-DOOR GLASS UPRIGHT COOLER (front-left x = -2.18, z = +1.38) ---
     const storage = new THREE.Group();
-    storage.position.set(-1.75, floorY, 1.18);
+    storage.position.set(-2.18, floorY, 1.38);
 
-    const coldPad = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.08, 1.18), m.concrete);
+    const coldPad = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 1.24), m.concrete);
     coldPad.position.y = 0.04;
     storage.add(coldPad);
 
-    if (u.storage >= 2) {
-      // Insulated commercial chiller chests
-      for (const bx of [-0.62, -0.08]) {
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.56), wrapMat);
-        chest.position.set(bx, 0.4, -0.22);
-        chest.castShadow = true;
-        storage.add(chest);
-        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.58), steelMat);
-        lid.position.set(bx, 0.76, -0.22);
-        storage.add(lid);
-      }
+    // Dual-Door Illuminated Glass Beverage / Chilled Goods Upright Fridge (always visible & modern!)
+    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.56, 0.64), m.darkCladding);
+    fridge.position.set(0.56, 0.82, -0.22);
+    fridge.castShadow = true;
+    storage.add(fridge);
+    const fridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(0.74, 1.28, 0.05), caseGlassMat);
+    fridgeGlass.position.set(0.56, 0.86, 0.11);
+    storage.add(fridgeGlass);
+    const fridgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.05), m.ledCyan);
+    fridgeLed.position.set(0.56, 1.5, 0.1);
+    storage.add(fridgeLed);
+    for (let fi = 0; fi < 3; fi++) {
+      const fRow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.14, 0.34),
+        new THREE.MeshStandardMaterial({ color: shelfGoodsColors[(fi + 1) % shelfGoodsColors.length], roughness: 0.45 })
+      );
+      fRow.position.set(0.56, 0.44 + fi * 0.36, -0.14);
+      storage.add(fRow);
     }
 
-    if (u.storage >= 3) {
+    if (u.storage >= 2) {
       // Brushed-Stainless Commercial Walk-In Cold-Room with Glowing Cyan Temp Readout!
-      const cooler = new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.62, 0.94), steelMat);
-      cooler.position.set(-0.46, 0.85, 0.04);
+      const cooler = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.68, 0.96), steelMat);
+      cooler.position.set(-0.52, 0.88, 0.02);
       cooler.castShadow = true;
       storage.add(cooler);
-      const coolerDoor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.38, 0.06), m.concrete);
-      coolerDoor.position.set(-0.46, 0.78, 0.51);
+      const coolerDoor = new THREE.Mesh(new THREE.BoxGeometry(0.64, 1.42, 0.06), m.concrete);
+      coolerDoor.position.set(-0.52, 0.8, 0.51);
       storage.add(coolerDoor);
-      const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.06), m.darkCladding);
-      handleBar.position.set(-0.22, 0.84, 0.55);
+      const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.38, 0.06), m.darkCladding);
+      handleBar.position.set(-0.26, 0.86, 0.55);
       storage.add(handleBar);
-      const tempGauge = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.04), m.ledCyan);
-      tempGauge.position.set(-0.46, 1.54, 0.52);
+      const tempGauge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.04), m.ledCyan);
+      tempGauge.position.set(-0.52, 1.58, 0.52);
       storage.add(tempGauge);
     }
     this.tagStation(storage, 'storage');
     this.interiorGroup.add(storage);
     this.stationGroups.storage = storage;
 
-    // --- 3. MODERN STOCKED GROCERY & PROVISION SHELVING (back wall x = +0.25, z = -1.76) ---
+    // --- 3. MODERN STOCKED GROCERY SHELVING & CENTRAL PRODUCE ISLAND GONDOLA ---
     const gear = new THREE.Group();
-    gear.position.set(0.25, floorY, -1.76);
+    gear.position.set(0.32, floorY, -2.02);
 
-    const unitW = 1.92;
-    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(unitW, 1.62, 0.12), m.darkCladding);
-    shelfBack.position.set(0, 0.82, -0.14);
+    const unitW = 2.38;
+    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(unitW, 1.68, 0.12), m.darkCladding);
+    shelfBack.position.set(0, 0.84, -0.14);
     gear.add(shelfBack);
 
-    const tiers = u.gear === 1 ? [0.46, 0.96] : [0.42, 0.88, 1.34];
+    const tiers = u.gear === 1 ? [0.46, 0.98] : [0.42, 0.9, 1.38];
     tiers.forEach((ty, tIdx) => {
-      const board = new THREE.Mesh(new THREE.BoxGeometry(unitW - 0.08, 0.05, 0.38), m.timber);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(unitW - 0.08, 0.05, 0.4), m.timber);
       board.position.set(0, ty, 0.02);
       gear.add(board);
 
-      const itemCount = u.gear === 1 ? 4 : u.gear === 2 ? 6 : 7;
+      // Subtle cyan electronic shelf price-tag rail
+      const eslRail = new THREE.Mesh(new THREE.BoxGeometry(unitW - 0.16, 0.025, 0.02), m.ledCyan);
+      eslRail.position.set(0, ty, 0.225);
+      gear.add(eslRail);
+
+      const itemCount = u.gear === 1 ? 5 : 7;
       for (let i = 0; i < itemCount; i++) {
-        const ix = -0.76 + (i / Math.max(1, itemCount - 1)) * 1.52;
+        const ix = -0.94 + (i / Math.max(1, itemCount - 1)) * 1.88;
         const cMat = new THREE.MeshStandardMaterial({
           color: shelfGoodsColors[(i + tIdx * 2) % shelfGoodsColors.length],
           roughness: 0.55
         });
         const item =
           i % 2 === 0
-            ? new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), cMat)
-            : new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.2, 8), cMat);
+            ? new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.22, 0.17), cMat)
+            : new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.076, 0.22, 8), cMat);
         item.position.set(ix, ty + 0.13, 0.04);
         gear.add(item);
       }
     });
 
-    // Warm LED shelf header strip on top of grocery display
     const shelfLed = new THREE.Mesh(new THREE.BoxGeometry(unitW - 0.2, 0.035, 0.05), m.ledWarm);
-    shelfLed.position.set(0, 1.6, 0.18);
+    shelfLed.position.set(0, 1.66, 0.18);
     gear.add(shelfLed);
+
+    // Central Modern Supermarket Island Gondola (fills the center shopper floor cleanly!)
+    const island = new THREE.Group();
+    island.position.set(0.0, 0, 2.38);
+    const islBase = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.54, 0.88), m.darkCladding);
+    islBase.position.y = 0.27;
+    islBase.castShadow = true;
+    island.add(islBase);
+    const islTop = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.06, 0.92), m.timber);
+    islTop.position.y = 0.56;
+    island.add(islTop);
+    const islLed = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.03, 0.03), m.ledWarm);
+    islLed.position.set(0, 0.51, 0.46);
+    island.add(islLed);
+    for (let bi = 0; bi < 3; bi++) {
+      const bin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.14, 0.56),
+        new THREE.MeshStandardMaterial({ color: shelfGoodsColors[bi], roughness: 0.65 })
+      );
+      bin.position.set(-0.46 + bi * 0.46, 0.66, 0);
+      island.add(bin);
+    }
+    gear.add(island);
 
     this.tagStation(gear, 'gear');
     this.interiorGroup.add(gear);
     this.stationGroups.gear = gear;
 
-    // --- 4. MODERN DELI HOT-BAR & ROTISSERIE OVEN (back-right x = +2.15, z = -1.38) ---
+    // --- 4. COMMERCIAL DELI ROTISSERIE OVEN & ESPRESSO BAR (back-right x = +2.48, z = -1.62) ---
     const hearth = new THREE.Group();
-    hearth.position.set(2.15, floorY, -1.38);
+    hearth.position.set(2.48, floorY, -1.62);
 
     const emberMat = new THREE.MeshStandardMaterial({
       color: 0xffa842,
@@ -824,36 +928,61 @@ export class HunterLodgeActor {
     });
 
     const ovenBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, u.hearth >= 2 ? 1.18 : 0.88, 0.82),
+      new THREE.BoxGeometry(1.26, u.hearth >= 2 ? 1.24 : 0.94, 0.84),
       m.darkCladding
     );
-    ovenBase.position.set(0, u.hearth >= 2 ? 0.59 : 0.44, -0.06);
+    ovenBase.position.set(0, u.hearth >= 2 ? 0.62 : 0.47, -0.06);
     ovenBase.castShadow = true;
     hearth.add(ovenBase);
 
-    const ovenGlass = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.06), emberMat);
-    ovenGlass.position.set(0, 0.66, 0.35);
+    const ovenBackGlow = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.42, 0.06), emberMat);
+    ovenBackGlow.position.set(0, 0.72, 0.28);
+    hearth.add(ovenBackGlow);
+
+    // Animated Spinning Rotisserie Spit visible through the front glass!
+    const spitGroup = new THREE.Group();
+    spitGroup.position.set(0, 0.72, 0.34);
+    const spitRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.82, 8), steelMat);
+    spitRod.rotation.z = Math.PI / 2;
+    spitGroup.add(spitRod);
+    for (const rx of [-0.22, 0.22]) {
+      const roast = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.1, 0.26, 8),
+        new THREE.MeshStandardMaterial({ color: 0xb86634, roughness: 0.48 })
+      );
+      roast.rotation.z = Math.PI / 2;
+      roast.position.x = rx;
+      spitGroup.add(roast);
+    }
+    hearth.add(spitGroup);
+    this.rotisserieSpit = spitGroup;
+
+    const ovenGlass = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.44, 0.04), caseGlassMat);
+    ovenGlass.position.set(0, 0.72, 0.4);
     hearth.add(ovenGlass);
 
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.24, 0.88), steelMat);
-    hood.position.set(0, 1.56, -0.06);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.24, 0.9), steelMat);
+    hood.position.set(0, 1.62, -0.06);
     hearth.add(hood);
 
-    if (u.hearth >= 2) {
-      for (let s = 0; s < 3; s++) {
-        const puff = new THREE.Mesh(
-          new THREE.SphereGeometry(0.05 + s * 0.014, 6, 6),
-          new THREE.MeshBasicMaterial({
-            color: 0xf2f7fc,
-            transparent: true,
-            opacity: 0.4,
-            depthWrite: false
-          })
-        );
-        puff.position.set(0, 1.24 + s * 0.14, 0.1);
-        hearth.add(puff);
-        this.steamPuffs.push({ mesh: puff, baseY: 1.24, phase: s * 0.33 });
-      }
+    // Commercial Stainless Espresso Machine on adjacent side counter
+    const espresso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.34), steelMat);
+    espresso.position.set(-0.34, 1.38, 0.06);
+    hearth.add(espresso);
+
+    for (let s = 0; s < 3; s++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05 + s * 0.014, 6, 6),
+        new THREE.MeshBasicMaterial({
+          color: 0xf2f7fc,
+          transparent: true,
+          opacity: 0.38,
+          depthWrite: false
+        })
+      );
+      puff.position.set(0, 1.3 + s * 0.14, 0.12);
+      hearth.add(puff);
+      this.steamPuffs.push({ mesh: puff, baseY: 1.3, phase: s * 0.33 });
     }
 
     if (u.hearth === 3) {
@@ -863,12 +992,12 @@ export class HunterLodgeActor {
         emissiveIntensity: 3.2
       });
       for (const [fx, fh] of [
-        [-0.16, 0.22],
+        [-0.18, 0.22],
         [0.0, 0.28],
-        [0.16, 0.2]
+        [0.18, 0.2]
       ] as const) {
         const fl = new THREE.Mesh(new THREE.ConeGeometry(0.065, fh, 5), flameGold);
-        fl.position.set(fx, 0.62, 0.36);
+        fl.position.set(fx, 0.62, 0.32);
         hearth.add(fl);
         this.flames.push(fl);
       }
@@ -1010,25 +1139,42 @@ export class HunterLodgeActor {
       }
     }
 
-    // Flames, Cauldron Steam, Smokehouse Wisps & Animated Workshop Equipment (worker-driven inertia!)
+    // Animated Modern Shop Equipment: Deli Slicer, Reciprocating Carriage, Rotisserie Spit, Checkout Belt & Scanner!
     const lodgeActive = data.insideCount > 0;
+    const baseRun = lodgeActive ? 1.0 : 0.32;
     this.workSpinFactor = THREE.MathUtils.lerp(
       this.workSpinFactor,
-      lodgeActive ? 1.0 : 0.0,
+      baseRun,
       1 - Math.exp(-(lodgeActive ? 4.5 : 2.8) * dt)
     );
     if (this.grindWheel) {
-      this.grindWheel.rotation.x += dt * 6.8 * this.workSpinFactor;
+      this.grindWheel.rotation.x += dt * 7.5 * this.workSpinFactor;
+    }
+    if (this.slicerCarriage) {
+      this.slicerCarriage.position.z = Math.sin(elapsed * 4.2) * 0.16 * this.workSpinFactor;
+    }
+    if (this.rotisserieSpit) {
+      this.rotisserieSpit.rotation.x += dt * (1.6 + this.workSpinFactor * 1.4);
+    }
+    for (const ci of this.checkoutItems) {
+      const prog = (elapsed * (0.22 + this.workSpinFactor * 0.24) + ci.offset) % 1;
+      ci.mesh.position.x = 2.86 - prog * 0.84;
+    }
+    if (this.scannerLedMat) {
+      this.scannerLedMat.emissiveIntensity = 1.6 + Math.abs(Math.sin(elapsed * 5.2)) * 2.0;
+    }
+    if (this.sealerLedMat) {
+      this.sealerLedMat.emissiveIntensity = 1.4 + Math.sin(elapsed * 3.6) * 0.9;
     }
     if (this.butcherCleaver) {
       this.butcherCleaver.rotation.z =
-        this.workSpinFactor > 0.15
+        this.workSpinFactor > 0.4
           ? Math.max(0, Math.sin(elapsed * 8.4)) * 0.62 * this.workSpinFactor
           : 0.1;
     }
     if (this.scaleBeam) {
       this.scaleBeam.rotation.z =
-        Math.sin(elapsed * (lodgeActive ? 2.4 : 0.6)) * (0.025 + this.workSpinFactor * 0.12);
+        Math.sin(elapsed * (lodgeActive ? 2.4 : 0.9)) * (0.03 + this.workSpinFactor * 0.12);
     }
     if (this.pulseTimer < 1) {
       this.pulseTimer = Math.min(1, this.pulseTimer + dt * 1.65);

@@ -760,6 +760,78 @@ export class ArcticEnvironment {
 
       this.group.add(heater);
     }
+
+    // 5. MODERN LANDSCAPED INTERSECTION POCKET PLAZAS & WAYFINDING TOTEMS (zero plot/road overlap!)
+    const benchWoodMat = new THREE.MeshStandardMaterial({
+      map: this.textures.timber,
+      color: 0xc8996e,
+      roughness: 0.7
+    });
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
+
+    for (const aveAngle of avenueAngles) {
+      // Pocket plaza tucked cleanly on the outer-left corner of each Middle Ring intersection (r=21.1)
+      const pAngle = aveAngle - 0.115;
+      const px = Math.cos(pAngle) * 21.15;
+      const pz = Math.sin(pAngle) * 21.15;
+      const py = getTerrainHeight(px, pz);
+      const plaza = new THREE.Group();
+      plaza.position.set(px, py, pz);
+      plaza.rotation.y = -aveAngle;
+
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 1.35), curbMat);
+      pad.position.y = 0.04;
+      pad.receiveShadow = true;
+      plaza.add(pad);
+
+      // Modern cedar & concrete planter with ornamental evergreens
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.44), curbMat);
+      planter.position.set(0, 0.22, -0.35);
+      planter.castShadow = true;
+      plaza.add(planter);
+      for (const ox of [-0.24, 0.24]) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), bushMat);
+        bush.position.set(ox, 0.52, -0.35);
+        plaza.add(bush);
+      }
+
+      // Sleek heated cedar park bench
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.34), benchWoodMat);
+      bench.position.set(0, 0.38, 0.32);
+      plaza.add(bench);
+      for (const lx of [-0.36, 0.36]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.3), steelPoleMat);
+        leg.position.set(lx, 0.2, 0.32);
+        plaza.add(leg);
+      }
+
+      // Glowing modern architectural bollard
+      const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.58, 8), steelPoleMat);
+      bol.position.set(0.72, 0.32, 0.42);
+      plaza.add(bol);
+      const bolGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 8), ledWarmMat);
+      bolGlow.position.set(0.72, 0.54, 0.42);
+      plaza.add(bolGlow);
+
+      this.group.add(plaza);
+
+      // Sleek Digital Urban Wayfinding Totem at each Outer Ring intersection (r = 32.5)
+      const tAngle = aveAngle - 0.07;
+      const tx = Math.cos(tAngle) * 32.55;
+      const tz = Math.sin(tAngle) * 32.55;
+      const ty = getTerrainHeight(tx, tz);
+      const totem = new THREE.Group();
+      totem.position.set(tx, ty, tz);
+      totem.rotation.y = -aveAngle;
+      const tBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.85, 0.54), steelPoleMat);
+      tBody.position.y = 0.925;
+      tBody.castShadow = true;
+      totem.add(tBody);
+      const tScreen = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.38), ledCyanMat);
+      tScreen.position.y = 1.24;
+      totem.add(tScreen);
+      this.group.add(totem);
+    }
   }
 
   private createLanternPost(
@@ -1186,8 +1258,8 @@ export class ArcticEnvironment {
   ): void {
     const pos = this.terrainGeom.attributes.position;
     const col = this.terrainGeom.attributes.color;
-    const warmSoil = new THREE.Color('#6a635d');
-    const frostSlate = new THREE.Color('#95a3b0');
+    const warmSoil = new THREE.Color('#788492');
+    const frostSlate = new THREE.Color('#9eaab8');
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
