@@ -17,6 +17,31 @@ const BK_BOOTH_TABLES: ReadonlyArray<{ x: number; z: number }> = [
   { x: 2.15, z: 0.16 }
 ];
 
+function createBurgerKingSignTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d')!;
+  // Warm dark charcoal signboard background with glowing flame-orange border
+  ctx.fillStyle = '#1b2028';
+  ctx.fillRect(0, 0, 512, 160);
+  ctx.strokeStyle = '#f07822';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 144);
+  // Subtle red flame accent bar along bottom
+  ctx.fillStyle = '#c92a2a';
+  ctx.fillRect(14, 126, 484, 18);
+  // Crisp bold "BURGER KING" lettering
+  ctx.fillStyle = '#ffbe4f';
+  ctx.font = '900 62px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BURGER KING', 256, 70);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createStoreWindow(
   width: number,
   height: number,
@@ -522,13 +547,36 @@ export class CookhouseActor {
     fHeader.position.set(doorX, floorY + bodyH - 0.36, bodyD / 2 - wallT / 2);
     this.shellGroup.add(fHeader);
 
-    // Signature Burger King Illuminated Flame-Orange & Royal-Red Storefront Fascia Band!
-    const orangeBand = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.22, 0.22, bodyD + 0.22), this.bkOrangeMat);
-    orangeBand.position.set(0, floorY + bodyH - 0.14, 0);
-    this.shellGroup.add(orangeBand);
-    const redStripe = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.26, 0.08, bodyD + 0.26), this.bkRedMat);
-    redStripe.position.set(0, floorY + bodyH - 0.3, 0);
-    this.shellGroup.add(redStripe);
+    // Signature Burger King Illuminated Flame-Orange & Royal-Red PERIMETER Fascia Trim (4 thin exterior bars — NEVER blocks open ceiling!)
+    const addPerimeterTrim = (yPos: number, h: number, mat: THREE.Material, pad: number) => {
+      const fBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW + pad * 2, h, 0.08), mat);
+      fBar.position.set(0, yPos, bodyD / 2 + pad);
+      this.shellGroup.add(fBar);
+      const bBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW + pad * 2, h, 0.08), mat);
+      bBar.position.set(0, yPos, -bodyD / 2 - pad);
+      this.shellGroup.add(bBar);
+      const lBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, bodyD + pad * 2), mat);
+      lBar.position.set(-bodyW / 2 - pad, yPos, 0);
+      this.shellGroup.add(lBar);
+      const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, bodyD + pad * 2), mat);
+      rBar.position.set(bodyW / 2 + pad, yPos, 0);
+      this.shellGroup.add(rBar);
+    };
+    addPerimeterTrim(floorY + bodyH - 0.14, 0.2, this.bkOrangeMat, 0.06);
+    addPerimeterTrim(floorY + bodyH - 0.3, 0.07, this.bkRedMat, 0.08);
+
+    // Illuminated Front "BURGER KING" Signboard mounted cleanly above the front storefront!
+    const bkSignTex = createBurgerKingSignTexture();
+    const bkSignMat = new THREE.MeshStandardMaterial({
+      map: bkSignTex,
+      emissiveMap: bkSignTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.72,
+      roughness: 0.3
+    });
+    const frontSign = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.62, 0.08), bkSignMat);
+    frontSign.position.set(-1.35, floorY + bodyH + 0.12, bodyD / 2 + 0.08);
+    this.shellGroup.add(frontSign);
 
     // Panoramic Storefront Windows
     const winFL = createStoreWindow(2.45, 1.55, m.iron, this.windowMat);

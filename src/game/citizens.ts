@@ -988,15 +988,35 @@ export class CitizenManager {
       c.z = (c.z / r) * 5.35;
     }
 
+    // Exact Oriented-Rectangle (OBB) building collision guard matching expanded modern footprints (7.20 × 5.20m + porches)
+    // so NO citizen ever cuts through or clips ANY wall, corner, carport, or annex!
     const pushOutside = (id: string, bx: number, bz: number) => {
       if (id === enteringBuildingId) return;
       const dx = c.x - bx;
       const dz = c.z - bz;
-      const dist = Math.hypot(dx, dz);
-      const minClear = 3.85;
-      if (dist < minClear && dist > 0.001) {
-        c.x = bx + (dx / dist) * minClear;
-        c.z = bz + (dz / dist) * minClear;
+      if (Math.abs(dx) > 5.2 && Math.abs(dz) > 5.2) return;
+      const yaw = Math.atan2(-bx, -bz);
+      const cos = Math.cos(-yaw);
+      const sin = Math.sin(-yaw);
+      // Transform citizen offset into building-local (lx, lz)
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      const halfW = 3.92;
+      const halfD = 3.18;
+      if (Math.abs(lx) < halfW && Math.abs(lz) < halfD) {
+        const penX = halfW - Math.abs(lx);
+        const penZ = halfD - Math.abs(lz);
+        let nlx = lx;
+        let nlz = lz;
+        if (penX < penZ) {
+          nlx = lx >= 0 ? halfW : -halfW;
+        } else {
+          nlz = lz >= 0 ? halfD : -halfD;
+        }
+        const cosW = Math.cos(yaw);
+        const sinW = Math.sin(yaw);
+        c.x = bx + (nlx * cosW - nlz * sinW);
+        c.z = bz + (nlx * sinW + nlz * cosW);
       }
     };
 
@@ -2591,13 +2611,13 @@ export class CitizenManager {
         assignedArmyCamp.guardsOutside += 1;
         rec.isInside = false;
         rec.isSleeping = false;
-        rec.activity = nightFactor > 0.35 ? 'Night watch at camp gate' : 'Guarding army camp gate';
+        rec.activity = nightFactor > 0.35 ? 'Night watch at Police HQ' : 'Guarding Police HQ entrance';
         c.mesh.visible = true;
         c.coalCarryMesh.visible = false;
         c.woodCarryMesh.visible = false;
         c.gameCarryMesh.visible = false;
         c.furnitureCarryMesh.visible = false;
-        c.spearMesh.visible = true;
+        c.spearMesh.visible = false; // Modern police carry Patrol Carbines on soldierArmorMesh — NEVER old spears!
         c.cleaverMesh.visible = false;
         c.ladleMesh.visible = false;
         c.axeMesh.visible = false;
@@ -2648,7 +2668,7 @@ export class CitizenManager {
         c.woodCarryMesh.visible = false;
         c.gameCarryMesh.visible = false;
         c.furnitureCarryMesh.visible = false;
-        c.spearMesh.visible = slot.kind === 'spar' || slot.kind === 'armory';
+        c.spearMesh.visible = false; // Modern police use Patrol Carbines — no medieval spears!
         c.cleaverMesh.visible = false;
         c.ladleMesh.visible = false;
         c.axeMesh.visible = false;
@@ -2706,7 +2726,7 @@ export class CitizenManager {
         c.woodCarryMesh.visible = false;
         c.gameCarryMesh.visible = false;
         c.furnitureCarryMesh.visible = false;
-        c.spearMesh.visible = true;
+        c.spearMesh.visible = false; // Modern corrections wardens — no medieval spears!
         c.cleaverMesh.visible = false;
         c.ladleMesh.visible = false;
         c.axeMesh.visible = false;
@@ -3024,7 +3044,7 @@ export class CitizenManager {
       const currentWp = c.waypoints[0];
       if (!currentWp) {
         if (c.state === 'returning_home') {
-          c.state = isBedtime ? 'inside_sleeping' : 'inside_resting';
+          c.state = shouldSleepAtHome ? 'inside_sleeping' : 'inside_resting';
           c.wakeDelay = rec.slotIndex * 0.55 + Math.random() * 0.4;
           c.carryingKind = null;
         } else if (c.state === 'to_dining_hall') {

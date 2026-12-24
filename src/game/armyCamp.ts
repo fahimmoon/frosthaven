@@ -552,47 +552,68 @@ export class ArmyCampActor {
     hBar.position.set(1.45, roofY + 0.23, 0.1);
     this.roofGroup.add(hBar);
 
-    // Parapet trim around modern flat precinct roof
+    // Illuminated Modern Police HQ Rooftop Parapet Lightbar (Red / Cyan / Blue) + 4 Corner Helipad Strobe Pads!
+    const rPoliceRed = this.cloneRoofMat(policeRedLed);
     const parapetF = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.04, 0.34, 0.1), rIron);
     parapetF.position.set(0, roofY + 0.12, roofD / 2);
     this.roofGroup.add(parapetF);
+    const topLightL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.12), rPoliceRed);
+    topLightL.position.set(-1.05, roofY + 0.32, roofD / 2 + 0.02);
+    this.roofGroup.add(topLightL);
+    const topLightR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.12), rHeliRing);
+    topLightR.position.set(1.05, roofY + 0.32, roofD / 2 + 0.02);
+    this.roofGroup.add(topLightR);
+    for (const sx of [-1.25, 1.25]) {
+      for (const sz of [-1.25, 1.25]) {
+        const strobe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.08, 8), rHeliRing);
+        strobe.position.set(1.45 + sx, roofY + 0.25, 0.1 + sz);
+        this.roofGroup.add(strobe);
+      }
+    }
     void rOlive;
 
-    // Rooftop Communications Radar Pod + Twin Antennas + Sweeping Searchlight!
+    // Modern Glass-Walled Rooftop Air-Control & Radar Penthouse (flat modern roof — NO pointed cones!)
     const wt = new THREE.Group();
-    wt.position.set(-1.95, roofY + 0.82, 0.35);
-    const towerBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.24, 1.35, 1.24),
-      u.watchtower === 3 ? rBrass : rIron
+    wt.position.set(-1.95, roofY + 0.22, -0.35);
+    const pentBase = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.96, 1.46), rRoof);
+    pentBase.position.y = 0.48;
+    pentBase.castShadow = true;
+    wt.add(pentBase);
+    // Wrap-around cyan-tinted observation glass band
+    const pentGlass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.42, 1.5), this.windowMat);
+    pentGlass.position.y = 0.62;
+    wt.add(pentGlass);
+    // Sleek flat cantilevered modern penthouse roof slab
+    const pentCap = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.14, 1.72), rIron);
+    pentCap.position.y = 1.03;
+    pentCap.castShadow = true;
+    wt.add(pentCap);
+    // Clean white radome radar dome seated flush on the flat penthouse roof
+    const radarDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      rWhite
     );
-    wt.add(towerBase);
-    const radarDome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), rWhite);
-    radarDome.position.set(0, 0.68, 0);
+    radarDome.position.set(-0.22, 1.1, 0);
     wt.add(radarDome);
     // Twin stainless steel comms antenna masts + red aviation beacon
-    for (const ax of [-0.46, 0.46]) {
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.45, 6), rIron);
-      mast.position.set(ax, 1.38, -0.42);
+    for (const ax of [0.32, 0.62]) {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.35, 6), rIron);
+      mast.position.set(ax, 1.76, -0.42);
       wt.add(mast);
     }
-    const avBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), this.cloneRoofMat(policeRedLed));
-    avBeacon.position.set(0.46, 2.12, -0.42);
+    const avBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), rPoliceRed);
+    avBeacon.position.set(0.62, 2.46, -0.42);
     wt.add(avBeacon);
-    const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.55, 4), rRoof);
-    towerRoof.rotation.y = Math.PI / 4;
-    towerRoof.position.set(0, 1.26, 0);
-    wt.add(towerRoof);
 
     const lightPivot = new THREE.Group();
-    lightPivot.position.set(0, 0.85, 0);
-    const lampBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.46), rBrass);
+    lightPivot.position.set(0.18, 1.24, 0.55);
+    const lampBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.38), rIron);
     lightPivot.add(lampBox);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 8), this.windowMat);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 8), this.windowMat);
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(0, 0, 0.25);
+    lens.position.set(0, 0, 0.21);
     lightPivot.add(lens);
     if (u.watchtower >= 2) {
-      // Subtle translucent volumetric light cone (zero extra PointLight!)
       const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15, 6.2, 10, 1, true), this.beamMat);
       cone.rotation.x = -Math.PI / 2 - 0.36;
       cone.position.set(0, -1.05, 2.95);
@@ -600,22 +621,21 @@ export class ArmyCampActor {
     }
     wt.add(lightPivot);
     this.searchlightHead = lightPivot;
-
-    if (u.watchtower === 3) {
-      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.19, 0.26, 10), rBrass);
-      bell.position.set(0.68, 0.42, 0.45);
-      wt.add(bell);
-      this.alarmBell = bell;
-    }
     this.roofGroup.add(wt);
 
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.9, 8), u.hearth === 3 ? rBrass : rIron);
-    stack.position.set(2.15, 4.82, -1.25);
-    this.roofGroup.add(stack);
-    const stackCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.22, 8), rIron);
-    stackCap.position.set(2.15, 5.88, -1.25);
-    this.roofGroup.add(stackCap);
-    this.chimneyLocalPos.set(2.15, 5.95, -1.25);
+    // Flush-Mounted Modern Rooftop HVAC & Climate Control Unit (seated solidly on roof deck — ZERO floating smokestacks!)
+    const hvacUnit = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.46, 0.92), u.hearth === 3 ? rIron : rRoof);
+    hvacUnit.position.set(-1.95, roofY + 0.42, 1.55);
+    hvacUnit.castShadow = true;
+    this.roofGroup.add(hvacUnit);
+    for (const fx of [-0.28, 0.28]) {
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), rIron);
+      fan.position.set(-1.95 + fx, roofY + 0.68, 1.55);
+      this.roofGroup.add(fan);
+    }
+    // Keep chimneyLocalPos aligned with the modern HVAC vent
+    this.chimneyLocalPos.set(-1.95, roofY + 0.78, 1.55);
+    void rBrass;
 
     const tagObj = (obj: THREE.Object3D) => {
       obj.traverse((ch) => {
