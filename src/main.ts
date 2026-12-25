@@ -96,6 +96,7 @@ const terrain = new TerrainRenderer(world);
 scene.add(terrain.group);
 
 const roadNet = new RoadNetwork(world);
+terrain.setForestClearanceCheck((wx, wz) => roadNet.isPointNearAnyRoad(wx, wz, 1.8));
 const roadRenderer = new RoadRenderer(roadNet, world);
 scene.add(roadRenderer.group);
 

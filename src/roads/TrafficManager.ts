@@ -368,16 +368,21 @@ export class TrafficManager {
         }
       }
 
-      // B. Car-Following gap check (same segment & lane ahead)
+      // B. Car-Following gap check (same segment & lane ahead — strict non-overlapping bumper safety!)
       for (const other of this.vehicles) {
         if (other.id === v.id) continue;
         const oLeg = other.route[other.legIdx];
         if (!oLeg || oLeg.segmentId !== leg.segmentId || oLeg.fromNodeId !== leg.fromNodeId) continue;
         if (other.laneChoice % spec.laneCountPerSide !== v.laneChoice % spec.laneCountPerSide) continue;
         const gap = other.distAlong - v.distAlong;
-        const safeGap = v.kind === 'bus' ? 6.2 : 4.8;
+        const safeGap = v.kind === 'bus' ? 7.2 : 5.8;
         if (gap > 0 && gap < safeGap) {
-          targetSpeed = Math.min(targetSpeed, gap < safeGap * 0.55 ? 0 : other.speed * 0.8);
+          if (gap < 3.4) {
+            targetSpeed = 0;
+            v.speed = 0;
+          } else {
+            targetSpeed = Math.min(targetSpeed, other.speed * 0.75);
+          }
         }
       }
 

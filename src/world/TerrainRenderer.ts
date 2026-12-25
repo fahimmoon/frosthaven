@@ -290,8 +290,15 @@ export class TerrainRenderer {
     this.waterGeom.computeVertexNormals();
   }
 
+  private forestBlockFn: ((wx: number, wz: number) => boolean) | null = null;
+
+  setForestClearanceCheck(fn: (wx: number, wz: number) => boolean): void {
+    this.forestBlockFn = fn;
+  }
+
   /**
-   * Builds 1,100+ Instanced Himalayan Deodar Cedar & Pine trees strictly on dry forested slopes!
+   * Builds 1,100+ Instanced Himalayan Deodar Cedar & Pine trees strictly on dry forested slopes
+   * and strictly clear of all roads & bridges!
    */
   rebuildForests(): void {
     this.forestGroup.traverse((o) => {
@@ -323,6 +330,7 @@ export class TerrainRenderer {
         const { wx, wz } = g.gridToWorld(gx, gz);
         const jx = wx + (rand() - 0.5) * 1.8;
         const jz = wz + (rand() - 0.5) * 1.8;
+        if (this.forestBlockFn && this.forestBlockFn(jx, jz)) continue;
         const sc = 0.72 + rand() * 0.78;
         spots.push({ x: jx, y: g.height[i] - 0.1, z: jz, scale: sc, rotY: rand() * Math.PI * 2 });
         if (spots.length >= 1200) break;

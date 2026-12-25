@@ -150,10 +150,12 @@ export function evalCubicBezierTangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t
 
 /**
  * Shared exact asphalt surface Y used identically by RoadRenderer, TrafficManager, and CitizenSystem!
+ * Elevated cleanly above 2m terrain triangle diagonals (+0.24 sidewalk / +0.29 asphalt / +0.32 markings)
+ * with solid 0.75m downward retaining skirts so steep diagonal riverbanks NEVER poke through!
  */
-export const ROAD_SIDEWALK_Y_OFFSET = 0.10;
-export const ROAD_ASPHALT_Y_OFFSET = 0.15;
-export const ROAD_MARKING_Y_OFFSET = 0.175;
+export const ROAD_SIDEWALK_Y_OFFSET = 0.24;
+export const ROAD_ASPHALT_Y_OFFSET = 0.29;
+export const ROAD_MARKING_Y_OFFSET = 0.32;
 
 export function sampleRoadSurfaceY(
   world: WorldGrid,
@@ -342,9 +344,12 @@ export class RoadNetwork {
     }
 
     const hInterp = this.world.getInterpolatedHeight(rx, rz);
+    const smp = this.world.sampleAtWorld(rx, rz);
+    // If placing a node directly over river water, elevate it cleanly above the water surface as a bridge deck!
+    const safeY = smp.waterDepth > 0.2 ? smp.height + smp.waterDepth + 2.8 : hInterp;
     return {
       x: rx,
-      y: hInterp,
+      y: safeY,
       z: rz,
       snapped,
       snapNodeId: null,
@@ -729,22 +734,34 @@ export class RoadNetwork {
       const anyBridge = node.connectedSegments.some((sid) => this.segments.get(sid)?.isBridge);
       const hasArterial = node.connectedSegments.some((sid) => this.segments.get(sid)?.type === 'arterial');
       // If a ground road connects to a bridge abutment, lock node to ground elevation for flush abutment!
+      // If the node itself sits over river water, ALWAYS keep it elevated as a bridge node!
+      const nodeWater = this.world.sampleAtWorld(node.x, node.z);
+      const overWater = nodeWater.waterDepth > 0.2;
       const allBridge = deg > 0 && node.connectedSegments.every((sid) => this.segments.get(sid)?.isBridge);
-      node.isBridge = allBridge;
-      node.hasTrafficLight = !anyBridge && (deg >= 4 || (deg >= 3 && hasArterial));
+      node.isBridge = overWater || allBridge;
+      if (overWater) {
+        node.y = Math.max(node.y, nodeWater.height + nodeWater.waterDepth + 2.8);
+      }
+      node.hasTrafficLight = !anyBridge && !overWater && (deg >= 4 || (deg >= 3 && hasArterial));
 
       if (!node.isBridge && deg > 0) {
-        let maxR = 4.2;
+        let maxR = 4.5;
         for (const sid of node.connectedSegments) {
           const s = this.segments.get(sid);
           if (!s) continue;
           const sp = ROAD_SPECS[s.type];
-          maxR = Math.max(maxR, sp.asphaltHalfWidth + sp.sidewalkWidth + 1.4);
-          // Lock connecting segment endpoint Y strictly to node.y so abutments & junctions are 100% flush!
+          maxR = Math.max(maxR, sp.asphaltHalfWidth + sp.sidewalkWidth + 1.6);
           if (s.startNodeId === node.id) s.p0.y = node.y;
           if (s.endNodeId === node.id) s.p3.y = node.y;
         }
         this.deformTerrainUnderNode(node, maxR);
+      } else if (overWater) {
+        for (const sid of node.connectedSegments) {
+          const s = this.segments.get(sid);
+          if (!s) continue;
+          if (s.startNodeId === node.id) s.p0.y = node.y;
+          if (s.endNodeId === node.id) s.p3.y = node.y;
+        }
       }
     }
 
@@ -955,6 +972,23 @@ export class RoadNetwork {
     this.dirty = true;
     this.version += 1;
     return true;
+  }
+
+  /**
+   * Returns true if (wx, wz) is within `extraPad` meters of any road segment's outer sidewalk edge
+   * (used by TerrainRenderer.rebuildForests so trees NEVER stand on top of roads or sidewalks!).
+   */
+  isPointNearAnyRoad(wx: number, wz: number, extraPad = 1.6): boolean {
+    for (const seg of this.segments.values()) {
+      const spec = ROAD_SPECS[seg.type];
+      const clear = spec.asphaltHalfWidth + spec.sidewalkWidth + extraPad;
+      const steps = Math.max(6, Math.ceil(seg.length / 2.8));
+      for (let i = 0; i <= steps; i++) {
+        const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, i / steps);
+        if (Math.hypot(wx - p.x, wz - p.z) < clear) return true;
+      }
+    }
+    return false;
   }
 
   /**

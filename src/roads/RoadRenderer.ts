@@ -377,7 +377,7 @@ export class RoadRenderer {
           )
         );
       } else {
-        // Solid 0.55m downward retaining curb skirt so steep riverbanks NEVER clip through sidewalks!
+        // Solid 0.78m downward retaining curb skirt so steep diagonal riverbanks NEVER clip through sidewalks!
         this.roadsGroup.add(
           this.extrudeBezierRibbon(
             seg,
@@ -387,7 +387,7 @@ export class RoadRenderer {
             0,
             1,
             this.sidewalkMat,
-            0.55
+            0.78
           )
         );
       }
@@ -504,14 +504,25 @@ export class RoadRenderer {
         }
       }
 
-      // Bridge Safety Parapets & Highway Guardrails: STRICTLY trimmed back at junctions & abutments with closed end caps!
+      // Bridge Safety Parapets & Highway Guardrails: STRICTLY trimmed outside junction apron radius with closed end caps!
       if (seg.type === 'highway' || seg.isBridge) {
         const sNode = this.network.nodes.get(seg.startNodeId);
         const eNode = this.network.nodes.get(seg.endNodeId);
-        const railTrimStart = sNode && sNode.connectedSegments.length >= 2 ? Math.max(trimStartDist, 1.4) : 0.2;
-        const railTrimEnd = eNode && eNode.connectedSegments.length >= 2 ? Math.max(trimEndDist, 1.4) : 0.2;
-        const rtA = Math.min(0.45, railTrimStart / Math.max(1, seg.length));
-        const rtB = Math.max(0.55, 1 - railTrimEnd / Math.max(1, seg.length));
+        const nodeOuterRadius = (n: RoadNode | undefined): number => {
+          if (!n || n.connectedSegments.length < 2) return 0.25;
+          let maxR = 3.25;
+          for (const sid of n.connectedSegments) {
+            const s = this.network.segments.get(sid);
+            if (!s) continue;
+            const sp = ROAD_SPECS[s.type];
+            maxR = Math.max(maxR, sp.asphaltHalfWidth + sp.sidewalkWidth);
+          }
+          return maxR + 0.65;
+        };
+        const railTrimStart = Math.max(trimStartDist, nodeOuterRadius(sNode));
+        const railTrimEnd = Math.max(trimEndDist, nodeOuterRadius(eNode));
+        const rtA = Math.min(0.46, railTrimStart / Math.max(1, seg.length));
+        const rtB = Math.max(0.54, 1 - railTrimEnd / Math.max(1, seg.length));
 
         if (rtB > rtA + 0.04) {
           const railPos = spec.asphaltHalfWidth + (seg.isBridge ? spec.sidewalkWidth - 0.12 : 0.22);
