@@ -6,7 +6,7 @@ export type InfoViewMode =
   | 'wind'
   | 'landValue';
 
-export type TerraformTool = 'none' | 'raise' | 'lower' | 'level' | 'smooth' | 'water_source';
+export type TerraformTool = 'none' | 'raise' | 'lower' | 'level' | 'smooth' | 'water_source' | 'water_remove';
 
 export interface WaterSpawner {
   gx: number;
@@ -595,8 +595,27 @@ export class WorldGrid {
         gz: center.gz,
         targetSurfaceY: this.height[i] + 2.4,
         radius: 4,
-        rate: 1.5
+        rate: Math.max(0.4, strength * 1.5)
       });
+      return;
+    }
+
+    if (tool === 'water_remove') {
+      // Remove nearest user-placed water spawner (keeps the 2 natural Karakoram glacial headwaters!)
+      let bestIdx = -1;
+      let bestDist = 18.0;
+      for (let si = 2; si < this.waterSpawners.length; si++) {
+        const sp = this.waterSpawners[si];
+        const w = this.gridToWorld(sp.gx, sp.gz);
+        const d = Math.hypot(w.wx - wx, w.wz - wz);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = si;
+        }
+      }
+      if (bestIdx !== -1) {
+        this.waterSpawners.splice(bestIdx, 1);
+      }
       return;
     }
 

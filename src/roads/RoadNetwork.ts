@@ -1,7 +1,14 @@
 import { WorldGrid } from '../world/WorldGrid';
 
 export type RoadType = 'local' | 'arterial' | 'highway';
-export type RoadDrawMode = 'straight' | 'curve';
+export type RoadDrawMode = 'straight' | 'curve' | 'freeform';
+export type RoadElevationMode = 'auto' | 'ground' | 'bridge';
+
+export interface RoadSnapOptions {
+  angleSnap: boolean;
+  nodeSnap: boolean;
+  gridSnap: boolean;
+}
 
 export interface RoadSpec {
   type: RoadType;
@@ -256,68 +263,71 @@ export class RoadNetwork {
   snapPoint(
     wx: number,
     wz: number,
-    fromPt: Vec3 | null = null
+    fromPt: Vec3 | null = null,
+    opts: RoadSnapOptions = { angleSnap: true, nodeSnap: true, gridSnap: false }
   ): { x: number; y: number; z: number; snapped: boolean; snapNodeId: number | null; snapSegId: number | null; snapSegT: number } {
-    // 1. Snap to existing RoadNode within 4.0m
-    let bestNode: RoadNode | null = null;
-    let bestNodeDist = 4.0;
-    for (const node of this.nodes.values()) {
-      const d = Math.hypot(wx - node.x, wz - node.z);
-      if (d < bestNodeDist) {
-        bestNodeDist = d;
-        bestNode = node;
-      }
-    }
-    if (bestNode) {
-      return {
-        x: bestNode.x,
-        y: bestNode.y,
-        z: bestNode.z,
-        snapped: true,
-        snapNodeId: bestNode.id,
-        snapSegId: null,
-        snapSegT: 0
-      };
-    }
-
-    // 2. Snap to existing Segment body (T-junction) within 3.2m
-    let bestSeg: RoadSegment | null = null;
-    let bestSegT = 0.5;
-    let bestSegPt: Vec3 | null = null;
-    let bestSegDist = 3.2;
-    for (const seg of this.segments.values()) {
-      const steps = Math.max(8, Math.ceil(seg.length / 2.5));
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
-        const d = Math.hypot(wx - p.x, wz - p.z);
-        if (d < bestSegDist) {
-          bestSegDist = d;
-          bestSeg = seg;
-          bestSegT = t;
-          bestSegPt = p;
+    if (opts.nodeSnap) {
+      // 1. Snap to existing RoadNode within 4.0m
+      let bestNode: RoadNode | null = null;
+      let bestNodeDist = 4.0;
+      for (const node of this.nodes.values()) {
+        const d = Math.hypot(wx - node.x, wz - node.z);
+        if (d < bestNodeDist) {
+          bestNodeDist = d;
+          bestNode = node;
         }
       }
-    }
-    if (bestSeg && bestSegPt) {
-      return {
-        x: bestSegPt.x,
-        y: bestSegPt.y,
-        z: bestSegPt.z,
-        snapped: true,
-        snapNodeId: null,
-        snapSegId: bestSeg.id,
-        snapSegT: bestSegT
-      };
+      if (bestNode) {
+        return {
+          x: bestNode.x,
+          y: bestNode.y,
+          z: bestNode.z,
+          snapped: true,
+          snapNodeId: bestNode.id,
+          snapSegId: null,
+          snapSegT: 0
+        };
+      }
+
+      // 2. Snap to existing Segment body (T-junction) within 3.2m
+      let bestSeg: RoadSegment | null = null;
+      let bestSegT = 0.5;
+      let bestSegPt: Vec3 | null = null;
+      let bestSegDist = 3.2;
+      for (const seg of this.segments.values()) {
+        const steps = Math.max(8, Math.ceil(seg.length / 2.5));
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
+          const d = Math.hypot(wx - p.x, wz - p.z);
+          if (d < bestSegDist) {
+            bestSegDist = d;
+            bestSeg = seg;
+            bestSegT = t;
+            bestSegPt = p;
+          }
+        }
+      }
+      if (bestSeg && bestSegPt) {
+        return {
+          x: bestSegPt.x,
+          y: bestSegPt.y,
+          z: bestSegPt.z,
+          snapped: true,
+          snapNodeId: null,
+          snapSegId: bestSeg.id,
+          snapSegT: bestSegT
+        };
+      }
     }
 
-    // 3. Gentle 45° / 90° Angle Guidelines from start point
-    let rx = wx;
-    let rz = wz;
-    let snapped = false;
-    if (fromPt) {
-      const dx = wx - fromPt.x;
-      const dz = wz - fromPt.z;
+    // 3. Optional 4m Grid Snap + 45°/90° Angle Guidelines
+    let rx = opts.gridSnap ? Math.round(wx / 4) * 4 : wx;
+    let rz = opts.gridSnap ? Math.round(wz / 4) * 4 : wz;
+    let snapped = opts.gridSnap;
+    if (opts.angleSnap && fromPt) {
+      const dx = rx - fromPt.x;
+      const dz = rz - fromPt.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 4.0) {
         const ang = Math.atan2(dz, dx);
@@ -350,7 +360,8 @@ export class RoadNetwork {
     type: RoadType,
     start: Vec3,
     end: Vec3,
-    controlPt: Vec3 | null
+    controlPt: Vec3 | null,
+    elevationMode: RoadElevationMode = 'auto'
   ): RoadPreviewResult {
     // Convert quadratic control point (if Curve mode) into exact cubic Bezier (p0, p1, p2, p3)
     const p0: Vec3 = { ...start };
@@ -422,11 +433,16 @@ export class RoadNetwork {
       return { valid: false, reason: 'Outside valley bounds', isBridge: false, p0, p1, p2, p3, length, maxSlope, snapped: false };
     }
 
-    // Automatic Bridge elevation when crossing river water or steep gorge!
-    const isBridge = crossesWater || maxSlope > 0.34;
+    // Automatic or forced Bridge elevation when crossing river water, steep gorge, or Bridge mode!
+    const isBridge =
+      elevationMode === 'bridge'
+        ? true
+        : elevationMode === 'ground'
+        ? false
+        : crossesWater || maxSlope > 0.34;
     if (isBridge) {
-      const deckY = Math.max(p0.y, p3.y, maxWaterSurfaceY + 2.6);
-      const midArch = Math.max(deckY, (p0.y + p3.y) * 0.5 + 1.8);
+      const deckY = Math.max(p0.y, p3.y, maxWaterSurfaceY + 2.6, (p0.y + p3.y) * 0.5 + 2.2);
+      const midArch = Math.max(deckY, (p0.y + p3.y) * 0.5 + 2.0);
       p1.y = midArch;
       p2.y = midArch;
     } else if (maxSlope > 0.48) {
@@ -824,6 +840,66 @@ export class RoadNetwork {
         }
       }
     }
+  }
+
+  /**
+   * Bulldoze tool: removes the road segment nearest to (wx, wz) within 4.5m and cleans up orphan nodes!
+   */
+  bulldozeSegmentAt(wx: number, wz: number): boolean {
+    let bestId = -1;
+    let bestDist = 4.5;
+    for (const seg of this.segments.values()) {
+      const steps = Math.max(6, Math.ceil(seg.length / 2.2));
+      for (let i = 0; i <= steps; i++) {
+        const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, i / steps);
+        const d = Math.hypot(wx - p.x, wz - p.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = seg.id;
+        }
+      }
+    }
+    if (bestId === -1) return false;
+    const seg = this.segments.get(bestId)!;
+    this.segments.delete(bestId);
+    for (const nid of [seg.startNodeId, seg.endNodeId]) {
+      const n = this.nodes.get(nid);
+      if (n) {
+        n.connectedSegments = n.connectedSegments.filter((id) => id !== bestId);
+        if (n.connectedSegments.length === 0) {
+          this.nodes.delete(nid);
+        } else {
+          const hasArt = n.connectedSegments.some((sid) => this.segments.get(sid)?.type === 'arterial');
+          n.hasTrafficLight = n.connectedSegments.length >= 4 || (n.connectedSegments.length >= 3 && hasArt);
+        }
+      }
+    }
+    this.rebuildZoneGrid();
+    this.dirty = true;
+    this.version += 1;
+    return true;
+  }
+
+  /**
+   * Removes the most recently added segment (used for quick Undo!).
+   */
+  removeLastSegment(): boolean {
+    if (this.segments.size === 0) return false;
+    const ids = [...this.segments.keys()];
+    const lastId = ids[ids.length - 1];
+    const seg = this.segments.get(lastId)!;
+    this.segments.delete(lastId);
+    for (const nid of [seg.startNodeId, seg.endNodeId]) {
+      const n = this.nodes.get(nid);
+      if (n) {
+        n.connectedSegments = n.connectedSegments.filter((id) => id !== lastId);
+        if (n.connectedSegments.length === 0) this.nodes.delete(nid);
+      }
+    }
+    this.rebuildZoneGrid();
+    this.dirty = true;
+    this.version += 1;
+    return true;
   }
 
   /**

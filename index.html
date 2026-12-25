@@ -10,157 +10,312 @@
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101820'/%3E%3Cpath d='M4 24L13 9L19 18L23 13L28 24Z' fill='%2345b69c'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101820'/%3E%3Cpath d='M4 24L13 9L19 18L23 13L28 24Z' fill='%233ee2b4'/%3E%3C/svg%3E"
     />
   </head>
   <body>
     <div id="app">
       <canvas id="scene-canvas"></canvas>
 
-      <!-- Top Bar -->
-      <header class="top-bar">
-        <div class="brand">
-          <span class="brand-dot"></span>
-          <span class="brand-title">Karakoram Valley</span>
-          <span class="brand-sep">·</span>
-          <span class="brand-sub">Northern Pakistan</span>
+      <!-- 1. ENHANCED TOP HUD BAR -->
+      <header class="top-bar hud-surface-group">
+        <div class="top-left">
+          <div class="glass-pill brand-pill">
+            <span class="brand-dot"></span>
+            <span class="brand-title">Karakoram Valley</span>
+            <span class="brand-sep">·</span>
+            <span class="brand-sub">Northern Pakistan</span>
+          </div>
+          <button
+            class="glass-icon-btn"
+            id="btn-help"
+            title="Keyboard shortcuts &amp; camera controls (?)"
+            aria-label="Help and shortcuts"
+          >
+            ?
+          </button>
         </div>
 
-        <div class="top-stats">
-          <div class="stat-pill" title="Total citizens in memory and active walking pedestrians">
+        <div class="top-right">
+          <div class="glass-pill stat-pill" title="Total citizens in memory and active walking pedestrians">
             <span class="stat-k">Pop</span>
-            <span class="stat-v" id="stat-pop">0 · 0 walk</span>
+            <span class="stat-v mono" id="stat-pop">0 · 0 walk</span>
           </div>
-          <div class="stat-pill" title="Road graph segments and active vehicles">
-            <span class="stat-k">Traffic</span>
-            <span class="stat-v" id="stat-roads">0 segs · 0 cars</span>
+          <div class="glass-pill stat-pill" title="Road graph segments and active vehicles">
+            <span class="stat-k">Roads</span>
+            <span class="stat-v mono" id="stat-roads">0 segs · 0 cars</span>
           </div>
-          <div class="stat-pill" title="Soil reserve (digging adds soil, raising spends soil)">
+          <div class="glass-pill stat-pill" title="Soil reserve (digging adds soil, raising spends soil)">
             <span class="stat-k">Soil</span>
-            <span class="stat-v" id="stat-soil">5,000 m³</span>
+            <span class="stat-v mono" id="stat-soil">5,000 m³</span>
           </div>
-          <div class="stat-pill" title="Unlocked 5×5 playable map tiles">
+          <div class="glass-pill stat-pill" title="Unlocked 5×5 playable map tiles">
             <span class="stat-k">Tiles</span>
-            <span class="stat-v" id="stat-tiles">3 / 25</span>
+            <span class="stat-v mono" id="stat-tiles">3 / 25</span>
           </div>
-          <div class="stat-pill sun-pill" title="Time of day sunlight angle">
-            <span class="stat-k" id="stat-clock">11:30</span>
-            <input type="range" id="sun-slider" min="5" max="22" step="0.1" value="11.5" />
+          <div class="glass-pill time-pill" title="Simulation speed &amp; sunlight time of day">
+            <div class="speed-group" role="group" aria-label="Simulation speed">
+              <button class="speed-btn" data-speed="0" title="Pause simulation (Space)">❚❚</button>
+              <button class="speed-btn active" data-speed="1" title="Normal speed (1x)">1x</button>
+              <button class="speed-btn" data-speed="2" title="Fast speed (2x)">2x</button>
+              <button class="speed-btn" data-speed="3" title="Ultra speed (3x)">3x</button>
+            </div>
+            <span class="pill-sep"></span>
+            <span class="stat-v mono" id="stat-clock">11:30</span>
+            <input type="range" id="sun-slider" min="5" max="22" step="0.1" value="11.5" title="Scrub time of day" />
           </div>
         </div>
       </header>
 
-      <!-- Left Cities: Skylines Info Views Panel -->
-      <aside class="info-views" aria-label="Data grid info views">
-        <div class="panel-heading">Info Views</div>
-        <button class="view-btn active" data-view="normal">Normal</button>
-        <button class="view-btn" data-view="contours">Contours &amp; Slope</button>
-        <button class="view-btn" data-view="water">Water &amp; Flow</button>
-        <button class="view-btn" data-view="resources">Resources</button>
-        <button class="view-btn" data-view="wind">Wind</button>
-        <button class="view-btn" data-view="landValue">Land Value</button>
-        <div class="panel-divider"></div>
-        <button class="view-btn" id="btn-tiles-toggle">Map Tiles (5×5)</button>
-        <button class="view-btn active" id="btn-zoning-toggle">Zoning Grid</button>
+      <!-- Help & Shortcuts Popover -->
+      <aside class="help-popover glass-panel hidden hud-surface-group" id="help-popover" aria-label="Shortcuts and controls">
+        <div class="panel-head">
+          <span>Controls &amp; Shortcuts</span>
+          <button class="mini-icon-btn" id="btn-help-close" title="Close">×</button>
+        </div>
+        <div class="help-list">
+          <div class="help-row"><span>Pan Camera</span><kbd>WASD / Arrows</kbd></div>
+          <div class="help-row"><span>Orbit / Zoom</span><kbd>Drag / Scroll</kbd></div>
+          <div class="help-row"><span>Inspect / Cancel</span><kbd>Esc / Right-Click</kbd></div>
+          <div class="help-row"><span>Roads / Terrain / Water</span><kbd>R / T / W</kbd></div>
+          <div class="help-row"><span>Zoning / Bulldoze</span><kbd>Z / B</kbd></div>
+          <div class="help-row"><span>Brush Size</span><kbd>[ / ]</kbd></div>
+          <div class="help-row"><span>Pause / Undo / Redo</span><kbd>Space · Ctrl+Z/Y</kbd></div>
+        </div>
       </aside>
 
-      <!-- Active Road Tool Status Banner -->
-      <div class="road-banner hidden" id="road-banner">
+      <!-- Active Tool Status Pill -->
+      <div class="status-banner hidden" id="road-banner">
         <span class="banner-dot"></span>
         <span id="road-banner-text">Click to place road start node</span>
       </div>
 
-      <!-- Citizen Agent Inspector Card (Click any pedestrian to inspect!) -->
-      <aside class="citizen-card hidden" id="citizen-card" aria-label="Citizen inspector">
-        <div class="tele-head">
-          <span id="cit-name">Citizen</span>
-          <button class="cit-close" id="btn-cit-close" title="Close">×</button>
+      <!-- 2. COLLAPSIBLE LEFT INFO VIEWS PANEL WITH SVG ICONS & COLOR LEGEND -->
+      <aside class="info-views glass-panel hud-surface-group" id="info-views" aria-label="Data grid info views">
+        <div class="panel-head">
+          <span class="view-label">Info Views</span>
+          <button
+            class="mini-icon-btn"
+            id="btn-collapse-views"
+            title="Collapse or expand Info Views panel"
+            aria-label="Toggle Info Views panel"
+          >
+            ‹
+          </button>
         </div>
-        <div class="tele-grid">
-          <div class="tele-row"><span>Age / Edu</span><strong id="cit-edu">—</strong></div>
-          <div class="tele-row"><span>State</span><strong id="cit-state">—</strong></div>
-          <div class="tele-row"><span>Mode</span><strong id="cit-mode">—</strong></div>
-          <div class="tele-row"><span>Wealth</span><strong id="cit-wealth">$0</strong></div>
-          <div class="tele-row"><span>Happiness</span><strong id="cit-happy">0%</strong></div>
+
+        <button class="view-btn active" data-view="normal" title="Normal Northern Pakistan valley view">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 3-4 5 8H3z"/></svg>
+          <span class="view-label">Normal</span>
+        </button>
+        <button class="view-btn" data-view="contours" title="Topographic contour lines &amp; buildable slope gradient">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 17c3-4 6-4 8-2s5 2 8-4M4 12c3-4 6-4 8-2s5 2 8-4M4 7c3-3 6-3 8-1s5 1 8-3"/></svg>
+          <span class="view-label">Contours &amp; Slope</span>
+        </button>
+        <button class="view-btn" data-view="water" title="Shallow-water flow speed &amp; groundwater aquifer">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 1 1-12 0c0-4 6-11 6-11z"/></svg>
+          <span class="view-label">Water &amp; Flow</span>
+        </button>
+        <button class="view-btn" data-view="resources" title="Natural resources: Fertile, Forest, Ore &amp; Oil">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2zm0 9l8-4.5M12 11v11M12 11L4 6.5"/></svg>
+          <span class="view-label">Resources</span>
+        </button>
+        <button class="view-btn" data-view="wind" title="Mountain ridge &amp; valley wind speed heat map">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/></svg>
+          <span class="view-label">Wind</span>
+        </button>
+        <button class="view-btn" data-view="landValue" title="Land value heat map (waterfront &amp; scenic appeal)">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 1.5 2.7 4.5 3.5 4.5 1.8 4.5 3.5-2 3-4.5 3-4.5-1.3-4.5-3"/></svg>
+          <span class="view-label">Land Value</span>
+        </button>
+
+        <div class="panel-divider"></div>
+
+        <button class="view-btn" id="btn-tiles-toggle" title="Show &amp; unlock 5×5 playable map tiles">
+          <svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="view-label">Map Tiles (5×5)</span>
+        </button>
+        <button class="view-btn active" id="btn-zoning-toggle" title="Toggle road-attached zoning grid overlay">
+          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 10h16M4 16h16M10 4v16M16 4v16"/></svg>
+          <span class="view-label">Zoning Grid</span>
+        </button>
+
+        <!-- Dynamic Color Scale Legend (shown whenever an overlay != Normal is active!) -->
+        <div class="view-legend hidden" id="view-legend">
+          <div class="legend-title" id="legend-title">Legend</div>
+          <div class="legend-bar" id="legend-bar"></div>
+          <div class="legend-labels" id="legend-labels"></div>
         </div>
       </aside>
 
-      <!-- Bottom-Right Live Grid Telemetry Readout -->
-      <section class="telemetry-card" id="telemetry-card" aria-label="Cursor terrain telemetry">
-        <div class="tele-head">
-          <span>Grid Telemetry</span>
-          <span class="tele-badge" id="tele-buildable">Buildable</span>
+      <!-- Citizen Agent Inspector Card (Click any pedestrian in Inspect mode!) -->
+      <aside class="citizen-card glass-panel hidden hud-surface-group" id="citizen-card" aria-label="Citizen inspector">
+        <div class="panel-head">
+          <span id="cit-name">Citizen</span>
+          <button class="mini-icon-btn" id="btn-cit-close" title="Close">×</button>
         </div>
         <div class="tele-grid">
-          <div class="tele-row"><span>Elevation</span><strong id="tele-elev">0.0 m</strong></div>
-          <div class="tele-row"><span>Slope</span><strong id="tele-slope">0%</strong></div>
-          <div class="tele-row"><span>Water / Flow</span><strong id="tele-water">Dry</strong></div>
-          <div class="tele-row"><span>Groundwater</span><strong id="tele-gw">0%</strong></div>
-          <div class="tele-row"><span>Wind</span><strong id="tele-wind">0.0 m/s</strong></div>
-          <div class="tele-row"><span>Land Value</span><strong id="tele-lv">$0</strong></div>
+          <div class="tele-row"><span>Age / Edu</span><strong class="mono" id="cit-edu">—</strong></div>
+          <div class="tele-row"><span>State</span><strong id="cit-state">—</strong></div>
+          <div class="tele-row"><span>Mode</span><strong id="cit-mode">—</strong></div>
+          <div class="tele-row"><span>Wealth</span><strong class="mono" id="cit-wealth">$0</strong></div>
+          <div class="tele-row"><span>Happiness</span><strong class="mono" id="cit-happy">0%</strong></div>
         </div>
-        <div class="tele-res" id="tele-res">No resource deposit</div>
+      </aside>
+
+      <!-- 3. POLISHED MINIMIZABLE BOTTOM-RIGHT GRID TELEMETRY CARD -->
+      <section class="telemetry-card glass-panel hud-surface-group" id="telemetry-card" aria-label="Cursor terrain telemetry">
+        <div class="tele-head">
+          <span class="tele-title">Grid Telemetry</span>
+          <div class="tele-head-right">
+            <span class="tele-badge" id="tele-buildable">Buildable Ground</span>
+            <button
+              class="mini-icon-btn"
+              id="btn-tele-min"
+              title="Minimize or expand Grid Telemetry"
+              aria-label="Toggle telemetry"
+            >
+              −
+            </button>
+          </div>
+        </div>
+        <div class="tele-body" id="tele-body">
+          <div class="tele-grid">
+            <div class="tele-row"><span>Elevation</span><strong class="mono" id="tele-elev">0.0 m</strong></div>
+            <div class="tele-row"><span>Slope</span><strong class="mono" id="tele-slope">0%</strong></div>
+            <div class="tele-row"><span>Water / Flow</span><strong class="mono" id="tele-water">Dry</strong></div>
+            <div class="tele-row"><span>Groundwater</span><strong class="mono" id="tele-gw">0%</strong></div>
+            <div class="tele-row"><span>Wind</span><strong class="mono" id="tele-wind">0.0 m/s</strong></div>
+            <div class="tele-row"><span>Land Value</span><strong class="mono" id="tele-lv">$0</strong></div>
+          </div>
+          <div class="tele-res" id="tele-res">Alluvial Valley Ground</div>
+        </div>
       </section>
 
-      <!-- Bottom Cities: Skylines Road & Terraforming Dock -->
-      <nav class="tool-dock" aria-label="Road building and terraforming tools">
-        <div class="tool-buttons">
-          <button class="tool-btn active" data-tool="none" title="Orbit & Inspect (Esc)">
-            <span>Inspect</span><kbd>Esc</kbd>
-          </button>
-          <button class="tool-btn" data-road-type="local" title="Local 2-Lane Street · 40 km/h (Q)">
-            <span>2-Lane</span><kbd>Q</kbd>
-          </button>
-          <button class="tool-btn" data-road-type="arterial" title="4-Lane Arterial Avenue · 60 km/h (E)">
-            <span>4-Lane</span><kbd>E</kbd>
-          </button>
-          <button class="tool-btn" data-road-type="highway" title="Regional Highway · 100 km/h (R)">
-            <span>Highway</span><kbd>R</kbd>
-          </button>
-          <button class="tool-btn mode-toggle" id="btn-curve-mode" title="Toggle Straight vs Cubic Bezier Curve (C)">
-            <span id="curve-mode-label">Straight</span><kbd>C</kbd>
-          </button>
-          <span class="dock-sep"></span>
-          <button class="tool-btn zone-r" data-zone="residential" title="Paint Residential Zone (Z)">
-            <span>Res</span><kbd>Z</kbd>
-          </button>
-          <button class="tool-btn zone-c" data-zone="commercial" title="Paint Commercial Zone (X)">
-            <span>Com</span><kbd>X</kbd>
-          </button>
-          <button class="tool-btn zone-i" data-zone="industrial" title="Paint Industrial Zone (V)">
-            <span>Ind</span><kbd>V</kbd>
-          </button>
-          <button class="tool-btn" id="btn-bus-stop" title="Place Bus Stop Shelter (B)">
-            <span>Bus Stop</span><kbd>B</kbd>
-          </button>
-          <span class="dock-sep"></span>
-          <button class="tool-btn" data-tool="raise" title="Raise Terrain (1)">
-            <span>Raise</span><kbd>1</kbd>
-          </button>
-          <button class="tool-btn" data-tool="lower" title="Lower Terrain / Dig Channel (2)">
-            <span>Lower</span><kbd>2</kbd>
-          </button>
-          <button class="tool-btn" data-tool="level" title="Flatten / Terrace (3)">
-            <span>Level</span><kbd>3</kbd>
-          </button>
-          <button class="tool-btn" data-tool="smooth" title="Smooth Slopes (4)">
-            <span>Smooth</span><kbd>4</kbd>
-          </button>
-          <button class="tool-btn" data-tool="water_source" title="Place Glacial Water Spawner (5)">
-            <span>+ Spring</span><kbd>5</kbd>
-          </button>
+      <!-- 4. TWO-TIER CONTEXTUAL BOTTOM DOCK -->
+      <div class="dock-wrapper hud-surface-group" id="dock-wrapper">
+        <!-- Contextual Subbar (Slides above Primary Dock based on active category!) -->
+        <div class="subbar glass-panel hidden" id="subbar">
+          <!-- ROADS SUBBAR -->
+          <div class="subbar-group hidden" data-subbar="roads">
+            <div class="sub-cluster">
+              <button class="sub-btn active" data-road-type="local" title="2-Lane Local Street · 40 km/h">2-Lane</button>
+              <button class="sub-btn" data-road-type="arterial" title="4-Lane Arterial Avenue · 60 km/h">4-Lane</button>
+              <button class="sub-btn" data-road-type="highway" title="Regional Highway · 100 km/h">Highway</button>
+            </div>
+            <span class="sub-sep"></span>
+            <div class="sub-cluster">
+              <button class="sub-btn active" data-draw-mode="straight" title="Straight road segment">Straight</button>
+              <button class="sub-btn" data-draw-mode="curve" title="Cubic Bezier curved road (Start → Bend → End)">Curved</button>
+              <button class="sub-btn" data-draw-mode="freeform" title="Freeform continuous road drawing">Freeform</button>
+            </div>
+            <span class="sub-sep"></span>
+            <div class="sub-cluster">
+              <button class="sub-btn toggle active" id="snap-angle" title="Toggle 45° / 90° Angle Snap">Angle</button>
+              <button class="sub-btn toggle active" id="snap-node" title="Toggle Road Node &amp; T-Junction Snap">Node</button>
+              <button class="sub-btn toggle" id="snap-grid" title="Toggle 4 m Grid Snap">Grid</button>
+            </div>
+            <span class="sub-sep"></span>
+            <div class="sub-cluster">
+              <button class="sub-btn active" data-elev-mode="auto" title="Automatic ground / bridge detection">Auto</button>
+              <button class="sub-btn" data-elev-mode="ground" title="Force ground-level road">Ground</button>
+              <button class="sub-btn" data-elev-mode="bridge" title="Force elevated concrete bridge">Bridge</button>
+            </div>
+            <span class="sub-sep"></span>
+            <button class="sub-btn" id="btn-bus-stop" title="Place 3D Bus Stop Shelter at road junctions">Bus Stop</button>
+          </div>
+
+          <!-- TERRAIN SUBBAR -->
+          <div class="subbar-group hidden" data-subbar="terrain">
+            <div class="sub-cluster">
+              <button class="sub-btn active" data-sculpt="raise" title="Raise terrain elevation (1)">Raise</button>
+              <button class="sub-btn" data-sculpt="lower" title="Lower terrain / dig river channel (2)">Lower</button>
+              <button class="sub-btn" data-sculpt="level" title="Flatten / terrace to anchor height (3)">Level</button>
+              <button class="sub-btn" data-sculpt="smooth" title="Smooth harsh terrain slopes (4)">Smooth</button>
+            </div>
+            <span class="sub-sep"></span>
+            <label class="slider-ctrl" title="Terrain sculpt brush radius ([ / ])">
+              <span>Size</span>
+              <input type="range" id="brush-radius" min="4" max="28" step="1" value="12" />
+              <strong class="mono" id="brush-radius-val">12m</strong>
+            </label>
+            <label class="slider-ctrl" title="Terrain sculpt brush strength">
+              <span>Strength</span>
+              <input type="range" id="brush-strength" min="0.2" max="1.6" step="0.1" value="0.8" />
+              <strong class="mono" id="brush-strength-val">80%</strong>
+            </label>
+          </div>
+
+          <!-- WATER SUBBAR -->
+          <div class="subbar-group hidden" data-subbar="water">
+            <div class="sub-cluster">
+              <button class="sub-btn active" data-water-tool="water_source" title="Place glacial water spring spawner">Add Spring</button>
+              <button class="sub-btn" data-water-tool="water_remove" title="Remove nearest user-placed water spring">Remove Spring</button>
+            </div>
+            <span class="sub-sep"></span>
+            <label class="slider-ctrl" title="Water emission flow rate for new springs">
+              <span>Flow</span>
+              <input type="range" id="water-flow" min="0.4" max="2.4" step="0.1" value="1.2" />
+              <strong class="mono" id="water-flow-val">1.2x</strong>
+            </label>
+          </div>
+
+          <!-- ZONING SUBBAR -->
+          <div class="subbar-group hidden" data-subbar="zoning">
+            <div class="sub-cluster">
+              <button class="sub-btn zone-r active" data-zone="residential" title="Paint Residential Zone">Residential</button>
+              <button class="sub-btn zone-c" data-zone="commercial" title="Paint Commercial Zone">Commercial</button>
+              <button class="sub-btn zone-i" data-zone="industrial" title="Paint Industrial Zone">Industrial</button>
+              <button class="sub-btn" data-zone="none" title="Remove zone paint from cells">Dezone</button>
+            </div>
+            <span class="sub-sep"></span>
+            <button class="sub-btn toggle active" id="sub-zoning-grid" title="Toggle Zoning Grid outlines">Show Grid</button>
+          </div>
         </div>
-        <div class="brush-controls" id="brush-controls">
-          <label>
-            <span>Size</span>
-            <input type="range" id="brush-radius" min="4" max="28" step="1" value="12" />
-          </label>
-          <label>
-            <span>Strength</span>
-            <input type="range" id="brush-strength" min="0.2" max="1.6" step="0.1" value="0.8" />
-          </label>
-        </div>
-      </nav>
+
+        <!-- Primary Category Dock -->
+        <nav class="primary-dock glass-panel" aria-label="Primary tool categories">
+          <button class="cat-btn active" data-cat="inspect" title="Inspect citizens, tiles &amp; terrain (Esc)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 3l14 9-6.5 1.5L10 20 5 3z"/></svg>
+            <span>Inspect</span>
+            <kbd>Esc</kbd>
+          </button>
+          <button class="cat-btn" data-cat="roads" title="Build roads, bridges &amp; bus stops (R)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 20L9 4M19 20L15 4M12 6v3M12 12v3M12 18v2"/></svg>
+            <span>Roads</span>
+            <kbd>R</kbd>
+          </button>
+          <button class="cat-btn" data-cat="terrain" title="Sculpt terrain heightmap &amp; terraces (T)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 18l5-8 4 5 4-7 5 10H3z"/></svg>
+            <span>Terrain</span>
+            <kbd>T</kbd>
+          </button>
+          <button class="cat-btn" data-cat="water" title="Add or remove glacial water springs (W)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 1 1-12 0c0-4 6-11 6-11z"/></svg>
+            <span>Water</span>
+            <kbd>W</kbd>
+          </button>
+          <button class="cat-btn" data-cat="zoning" title="Paint Residential, Commercial &amp; Industrial zones (Z)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>
+            <span>Zoning</span>
+            <kbd>Z</kbd>
+          </button>
+          <button class="cat-btn bulldoze" data-cat="bulldoze" title="Bulldoze roads, buildings, stops &amp; springs (B)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            <span>Bulldoze</span>
+            <kbd>B</kbd>
+          </button>
+
+          <span class="dock-sep"></span>
+
+          <button class="cat-icon-btn" id="btn-undo" title="Undo last action (Ctrl+Z)" aria-label="Undo">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg>
+          </button>
+          <button class="cat-icon-btn" id="btn-redo" title="Redo action (Ctrl+Y)" aria-label="Redo">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h2"/></svg>
+          </button>
+        </nav>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

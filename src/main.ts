@@ -3,11 +3,27 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { InfoViewMode, TerraformTool, WorldGrid } from './world/WorldGrid';
 import { TerrainRenderer } from './world/TerrainRenderer';
-import { ROAD_SPECS, RoadDrawMode, RoadNetwork, RoadType, Vec3 } from './roads/RoadNetwork';
+import {
+  ROAD_SPECS,
+  RoadDrawMode,
+  RoadElevationMode,
+  RoadNetwork,
+  RoadSnapOptions,
+  RoadType,
+  Vec3
+} from './roads/RoadNetwork';
 import { RoadRenderer } from './roads/RoadRenderer';
 import { ZoneBuildingManager, ZoneType } from './city/ZoneBuildingManager';
 import { CitizenSystem } from './agents/CitizenSystem';
 import { TrafficManager } from './roads/TrafficManager';
+
+type PrimaryCategory = 'inspect' | 'roads' | 'terrain' | 'water' | 'zoning' | 'bulldoze';
+
+interface UndoAction {
+  kind: 'terrain' | 'road';
+  heightBefore?: Float32Array;
+  heightAfter?: Float32Array;
+}
 
 const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
 
@@ -74,12 +90,11 @@ sunLight.shadow.camera.bottom = -sb;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
-// --- Core World Stack: Mesh · Fluids · Masks · Grid ---
+// --- Core World, Road Graph, RCI Zoning, Citizen Agents & Traffic ---
 const world = new WorldGrid();
 const terrain = new TerrainRenderer(world);
 scene.add(terrain.group);
 
-// --- Core Road Graph, RCI Zoning, Citizen Agents & Kinematic Traffic ---
 const roadNet = new RoadNetwork(world);
 const roadRenderer = new RoadRenderer(roadNet, world);
 scene.add(roadRenderer.group);
@@ -93,26 +108,46 @@ scene.add(citizenSys.group);
 const trafficMgr = new TrafficManager(roadNet, world, zoneMgr);
 scene.add(trafficMgr.group);
 
-// --- Interaction & UI State ---
-let activeTool: TerraformTool = 'none';
-let activeRoadType: RoadType | null = null;
-let activeZoneTool: ZoneType = 'none';
-let busStopToolActive = false;
+// --- Strict HUD Input Isolation (clicks, drags & scroll over HUD never hit 3D canvas!) ---
+document.querySelectorAll<HTMLElement>('.hud-surface-group').forEach((el) => {
+  for (const evName of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'contextmenu']) {
+    el.addEventListener(evName, (ev) => ev.stopPropagation());
+  }
+});
+
+// --- Application State ---
+let activeCategory: PrimaryCategory = 'inspect';
+let activeRoadType: RoadType = 'local';
 let roadDrawMode: RoadDrawMode = 'straight';
-let roadStartPt: Vec3 | null = null;
-let roadControlPt: Vec3 | null = null;
+let roadElevationMode: RoadElevationMode = 'auto';
+const roadSnapOpts: RoadSnapOptions = { angleSnap: true, nodeSnap: true, gridSnap: false };
+let busStopSubActive = false;
+
+let activeSculptTool: Exclude<TerraformTool, 'none' | 'water_source' | 'water_remove'> = 'raise';
+let activeWaterTool: 'water_source' | 'water_remove' = 'water_source';
+let activeZoneBrush: ZoneType = 'residential';
 let activeView: InfoViewMode = 'normal';
 let showZoning = true;
-let selectedCitizenId: number | null = null;
 
 let brushRadius = 12;
 let brushStrength = 0.8;
+let waterFlowStrength = 1.2;
+let simSpeed = 1; // 0 = paused, 1 = 1x, 2 = 2x, 3 = 3x
 let timeOfDay = 11.5;
+
+let roadStartPt: Vec3 | null = null;
+let roadControlPt: Vec3 | null = null;
+let selectedCitizenId: number | null = null;
+
 let isSculpting = false;
 let isZonePainting = false;
 let levelAnchorY = 5.0;
 let forestRefreshPending = false;
 let lastHitWorld: THREE.Vector3 | null = null;
+let sculptUndoSnapshot: Float32Array | null = null;
+
+const undoStack: UndoAction[] = [];
+const redoStack: UndoAction[] = [];
 
 // --- DOM Elements ---
 const elPop = document.getElementById('stat-pop')!;
@@ -121,15 +156,49 @@ const elSoil = document.getElementById('stat-soil')!;
 const elTiles = document.getElementById('stat-tiles')!;
 const elClock = document.getElementById('stat-clock')!;
 const elSunSlider = document.getElementById('sun-slider') as HTMLInputElement;
-const elBrushRadius = document.getElementById('brush-radius') as HTMLInputElement;
-const elBrushStrength = document.getElementById('brush-strength') as HTMLInputElement;
+
+const btnHelp = document.getElementById('btn-help')!;
+const elHelpPopover = document.getElementById('help-popover')!;
+const btnHelpClose = document.getElementById('btn-help-close')!;
+
+const elInfoViews = document.getElementById('info-views')!;
+const btnCollapseViews = document.getElementById('btn-collapse-views')!;
 const btnTilesToggle = document.getElementById('btn-tiles-toggle')!;
 const btnZoningToggle = document.getElementById('btn-zoning-toggle')!;
-const btnCurveMode = document.getElementById('btn-curve-mode')!;
-const btnBusStop = document.getElementById('btn-bus-stop')!;
-const elCurveModeLabel = document.getElementById('curve-mode-label')!;
+const elViewLegend = document.getElementById('view-legend')!;
+const elLegendTitle = document.getElementById('legend-title')!;
+const elLegendBar = document.getElementById('legend-bar')!;
+const elLegendLabels = document.getElementById('legend-labels')!;
+
+const elSubbar = document.getElementById('subbar')!;
 const elRoadBanner = document.getElementById('road-banner')!;
 const elRoadBannerText = document.getElementById('road-banner-text')!;
+const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
+const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
+
+const btnBusStop = document.getElementById('btn-bus-stop')!;
+const btnSnapAngle = document.getElementById('snap-angle')!;
+const btnSnapNode = document.getElementById('snap-node')!;
+const btnSnapGrid = document.getElementById('snap-grid')!;
+const btnSubZoningGrid = document.getElementById('sub-zoning-grid')!;
+
+const elBrushRadius = document.getElementById('brush-radius') as HTMLInputElement;
+const elBrushRadiusVal = document.getElementById('brush-radius-val')!;
+const elBrushStrength = document.getElementById('brush-strength') as HTMLInputElement;
+const elBrushStrengthVal = document.getElementById('brush-strength-val')!;
+const elWaterFlow = document.getElementById('water-flow') as HTMLInputElement;
+const elWaterFlowVal = document.getElementById('water-flow-val')!;
+
+const elTeleCard = document.getElementById('telemetry-card')!;
+const btnTeleMin = document.getElementById('btn-tele-min')!;
+const elTeleBuildable = document.getElementById('tele-buildable')!;
+const elTeleElev = document.getElementById('tele-elev')!;
+const elTeleSlope = document.getElementById('tele-slope')!;
+const elTeleWater = document.getElementById('tele-water')!;
+const elTeleGw = document.getElementById('tele-gw')!;
+const elTeleWind = document.getElementById('tele-wind')!;
+const elTeleLv = document.getElementById('tele-lv')!;
+const elTeleRes = document.getElementById('tele-res')!;
 
 const elCitizenCard = document.getElementById('citizen-card')!;
 const elCitName = document.getElementById('cit-name')!;
@@ -140,21 +209,103 @@ const elCitWealth = document.getElementById('cit-wealth')!;
 const elCitHappy = document.getElementById('cit-happy')!;
 const btnCitClose = document.getElementById('btn-cit-close')!;
 
-const elTeleBuildable = document.getElementById('tele-buildable')!;
-const elTeleElev = document.getElementById('tele-elev')!;
-const elTeleSlope = document.getElementById('tele-slope')!;
-const elTeleWater = document.getElementById('tele-water')!;
-const elTeleGw = document.getElementById('tele-gw')!;
-const elTeleWind = document.getElementById('tele-wind')!;
-const elTeleLv = document.getElementById('tele-lv')!;
-const elTeleRes = document.getElementById('tele-res')!;
+// --- Color Scale Legends for Left Info Views ---
+const VIEW_LEGENDS: Record<
+  Exclude<InfoViewMode, 'normal'>,
+  { title: string; gradient: string; labels: [string, string, string] }
+> = {
+  contours: {
+    title: 'Slope Grade',
+    gradient: 'linear-gradient(90deg, #469e52 0%, #d9b44a 52%, #c44536 100%)',
+    labels: ['Flat', 'Moderate', 'Cliff']
+  },
+  water: {
+    title: 'Aquifer & Flow',
+    gradient: 'linear-gradient(90deg, #d2d8de 0%, #2874b8 55%, #6cf0ff 100%)',
+    labels: ['Dry', 'Aquifer', 'Rapid']
+  },
+  resources: {
+    title: 'Deposits',
+    gradient: 'linear-gradient(90deg, #b8d638 0%, #1f6e3a 35%, #3b73c9 70%, #212429 100%)',
+    labels: ['Fertile', 'Forest / Ore', 'Oil']
+  },
+  wind: {
+    title: 'Wind Speed',
+    gradient: 'linear-gradient(90deg, #dce4ec 0%, #6ea6dc 50%, #1a66c4 100%)',
+    labels: ['3 m/s', '9 m/s', '16 m/s']
+  },
+  landValue: {
+    title: 'Land Value',
+    gradient: 'linear-gradient(90deg, #8f99a3 0%, #4db36b 52%, #22d6b8 100%)',
+    labels: ['Low', 'Mid', 'Prime']
+  }
+};
+
+function updateLegend(): void {
+  if (activeView === 'normal') {
+    elViewLegend.classList.add('hidden');
+    return;
+  }
+  const cfg = VIEW_LEGENDS[activeView];
+  elViewLegend.classList.remove('hidden');
+  elLegendTitle.textContent = cfg.title;
+  elLegendBar.style.background = cfg.gradient;
+  elLegendLabels.innerHTML = cfg.labels.map((l) => `<span>${l}</span>`).join('');
+}
+
+function updateUndoRedoButtons(): void {
+  btnUndo.disabled = undoStack.length === 0;
+  btnRedo.disabled = redoStack.length === 0;
+}
+
+function performUndo(): void {
+  const act = undoStack.pop();
+  if (!act) return;
+  if (act.kind === 'terrain' && act.heightBefore) {
+    world.height.set(act.heightBefore);
+    world.recomputeSlopes();
+    world.recomputeLandValue();
+    world.terrainDirty = true;
+    terrain.rebuildForests();
+    redoStack.push(act);
+  } else if (act.kind === 'road') {
+    if (roadNet.removeLastSegment()) {
+      roadRenderer.rebuildAll();
+      terrain.rebuildForests();
+    }
+  }
+  updateUndoRedoButtons();
+  updateHeaderStats();
+}
+
+function performRedo(): void {
+  const act = redoStack.pop();
+  if (!act) return;
+  if (act.kind === 'terrain' && act.heightAfter) {
+    world.height.set(act.heightAfter);
+    world.recomputeSlopes();
+    world.recomputeLandValue();
+    world.terrainDirty = true;
+    terrain.rebuildForests();
+    undoStack.push(act);
+  }
+  updateUndoRedoButtons();
+  updateHeaderStats();
+}
 
 function updateHeaderStats(): void {
   elPop.textContent = `${citizenSys.getTotalPopulation()} · ${citizenSys.getActivePedestrianCount()} walk`;
-  elRoads.textContent = `${roadNet.segments.size} segs · ${trafficMgr.getActiveVehicleCount()} veh`;
+  elRoads.textContent = `${roadNet.segments.size} segs · ${trafficMgr.getActiveVehicleCount()} cars`;
   elSoil.textContent = `${world.soilBalance.toLocaleString()} m³`;
   const unlockedCount = world.unlockedTiles.filter(Boolean).length;
   elTiles.textContent = `${unlockedCount} / ${world.unlockedTiles.length}`;
+}
+
+function updateClockDisplay(): void {
+  const hh = Math.floor(timeOfDay) % 24;
+  const mm = Math.floor((timeOfDay - Math.floor(timeOfDay)) * 60);
+  elClock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  elSunSlider.value = String(timeOfDay.toFixed(1));
 }
 
 function updateCitizenInspector(): void {
@@ -178,7 +329,7 @@ function updateCitizenInspector(): void {
 }
 
 function updateContourVisibility(): void {
-  const show = activeView === 'contours' || activeTool !== 'none' || activeRoadType !== null;
+  const show = activeView === 'contours' || activeCategory === 'terrain' || activeCategory === 'roads';
   terrain.setContourOpacity(show ? 0.72 : 0.0);
 }
 
@@ -188,82 +339,71 @@ function clearRoadPlacement(): void {
   roadRenderer.hidePreview();
 }
 
-function clearAllDockHighlights(): void {
-  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.remove('active'));
-  document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((b) => b.classList.remove('active'));
-  document.querySelectorAll<HTMLButtonElement>('[data-zone]').forEach((b) => b.classList.remove('active'));
-  btnBusStop.classList.remove('active');
+function syncZoningGridToggles(): void {
+  roadRenderer.setShowZoningGrid(showZoning);
+  btnZoningToggle.classList.toggle('active', showZoning);
+  btnSubZoningGrid.classList.toggle('active', showZoning);
 }
 
-function setTool(tool: TerraformTool): void {
-  activeTool = tool;
-  activeRoadType = null;
-  activeZoneTool = 'none';
-  busStopToolActive = false;
+function setCategory(cat: PrimaryCategory): void {
+  activeCategory = cat;
   clearRoadPlacement();
-  clearAllDockHighlights();
-  elRoadBanner.classList.add('hidden');
-  document.querySelector<HTMLButtonElement>(`[data-tool="${tool}"]`)?.classList.add('active');
-  updateContourVisibility();
-  if (tool === 'none') {
-    terrain.updateBrushRing(0, 0, brushRadius, false);
-  }
-}
-
-function setRoadType(type: RoadType): void {
-  activeRoadType = type;
-  activeTool = 'none';
-  activeZoneTool = 'none';
-  busStopToolActive = false;
-  clearRoadPlacement();
-  clearAllDockHighlights();
   terrain.updateBrushRing(0, 0, brushRadius, false);
-  document.querySelector<HTMLButtonElement>(`[data-road-type="${type}"]`)?.classList.add('active');
 
-  const spec = ROAD_SPECS[type];
-  elRoadBanner.classList.remove('hidden');
-  elRoadBannerText.textContent = `${spec.label} (${spec.speedKmh} km/h · ${roadDrawMode === 'curve' ? 'Curve' : 'Straight'}) · Click start point`;
-  updateContourVisibility();
-}
+  document.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cat === cat);
+  });
 
-function setZoneTool(zone: Exclude<ZoneType, 'none'>): void {
-  activeZoneTool = zone;
-  activeTool = 'none';
-  activeRoadType = null;
-  busStopToolActive = false;
-  clearRoadPlacement();
-  clearAllDockHighlights();
-  document.querySelector<HTMLButtonElement>(`[data-zone="${zone}"]`)?.classList.add('active');
-  showZoning = true;
-  roadRenderer.setShowZoningGrid(true);
-  btnZoningToggle.classList.add('active');
-  elRoadBanner.classList.remove('hidden');
-  elRoadBannerText.textContent = `Paint ${zone.toUpperCase()} Zone · Drag along road zoning cells!`;
-  updateContourVisibility();
-}
+  // Show contextual subbar ONLY for categories that have sub-controls!
+  const hasSubbar = cat === 'roads' || cat === 'terrain' || cat === 'water' || cat === 'zoning';
+  elSubbar.classList.toggle('hidden', !hasSubbar);
+  document.querySelectorAll<HTMLElement>('[data-subbar]').forEach((grp) => {
+    grp.classList.toggle('hidden', grp.dataset.subbar !== cat);
+  });
 
-function setBusStopTool(): void {
-  busStopToolActive = true;
-  activeTool = 'none';
-  activeRoadType = null;
-  activeZoneTool = 'none';
-  clearRoadPlacement();
-  clearAllDockHighlights();
-  btnBusStop.classList.add('active');
-  elRoadBanner.classList.remove('hidden');
-  elRoadBannerText.textContent = `Bus Stop · Click near 2+ road junctions to create a live Multimodal Bus Line!`;
-  updateContourVisibility();
-}
-
-function toggleRoadDrawMode(): void {
-  roadDrawMode = roadDrawMode === 'straight' ? 'curve' : 'straight';
-  roadControlPt = null;
-  elCurveModeLabel.textContent = roadDrawMode === 'curve' ? 'Curve' : 'Straight';
-  btnCurveMode.classList.toggle('active', roadDrawMode === 'curve');
-  if (activeRoadType) {
-    const spec = ROAD_SPECS[activeRoadType];
-    elRoadBannerText.textContent = `${spec.label} (${roadDrawMode === 'curve' ? 'Curve: Start → Bend → End' : 'Straight: Start → End'})`;
+  if (cat === 'zoning') {
+    showZoning = true;
+    syncZoningGridToggles();
   }
+
+  if (cat === 'inspect') {
+    elRoadBanner.classList.add('hidden');
+  } else if (cat === 'roads') {
+    elRoadBanner.classList.remove('hidden');
+    if (busStopSubActive) {
+      elRoadBannerText.textContent = 'Bus Stop · Click near 2+ road junctions to create a City Bus Line';
+    } else {
+      const spec = ROAD_SPECS[activeRoadType];
+      elRoadBannerText.textContent = `${spec.label} (${spec.speedKmh} km/h · ${roadDrawMode}) · Click start point`;
+    }
+  } else if (cat === 'terrain') {
+    elRoadBanner.classList.remove('hidden');
+    elRoadBannerText.textContent = `Terrain Sculpt: ${activeSculptTool.toUpperCase()} · Drag on valley to sculpt`;
+  } else if (cat === 'water') {
+    elRoadBanner.classList.remove('hidden');
+    elRoadBannerText.textContent =
+      activeWaterTool === 'water_source'
+        ? `Water: Add Glacial Spring (${waterFlowStrength.toFixed(1)}x flow) · Click terrain`
+        : `Water: Remove Spring · Click near a custom spring`;
+  } else if (cat === 'zoning') {
+    elRoadBanner.classList.remove('hidden');
+    elRoadBannerText.textContent =
+      activeZoneBrush === 'none'
+        ? 'Zoning: Dezone · Drag over painted road cells to clear'
+        : `Zoning: Paint ${activeZoneBrush.toUpperCase()} · Drag along road zoning grid`;
+  } else if (cat === 'bulldoze') {
+    elRoadBanner.classList.remove('hidden');
+    elRoadBannerText.textContent = 'Bulldoze · Click any road segment, building, or bus stop to demolish';
+  }
+
+  updateContourVisibility();
+}
+
+function setSimSpeed(speed: number): void {
+  simSpeed = speed;
+  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.speed) === speed);
+  });
 }
 
 function setInfoView(view: InfoViewMode): void {
@@ -272,27 +412,110 @@ function setInfoView(view: InfoViewMode): void {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
   terrain.setInfoView(view);
+  updateLegend();
   updateContourVisibility();
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
-  btn.addEventListener('click', () => setTool(btn.dataset.tool as TerraformTool));
+// --- Bind All HUD Controls ---
+document.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((btn) => {
+  btn.addEventListener('click', () => setCategory(btn.dataset.cat as PrimaryCategory));
 });
+
 document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
-  btn.addEventListener('click', () => setRoadType(btn.dataset.roadType as RoadType));
+  btn.addEventListener('click', () => {
+    busStopSubActive = false;
+    btnBusStop.classList.remove('active');
+    activeRoadType = btn.dataset.roadType as RoadType;
+    document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    setCategory('roads');
+  });
 });
+
+document.querySelectorAll<HTMLButtonElement>('[data-draw-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    busStopSubActive = false;
+    btnBusStop.classList.remove('active');
+    roadDrawMode = btn.dataset.drawMode as RoadDrawMode;
+    roadControlPt = null;
+    document.querySelectorAll<HTMLButtonElement>('[data-draw-mode]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    setCategory('roads');
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-elev-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    roadElevationMode = btn.dataset.elevMode as RoadElevationMode;
+    document.querySelectorAll<HTMLButtonElement>('[data-elev-mode]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+  });
+});
+
+btnSnapAngle.addEventListener('click', () => {
+  roadSnapOpts.angleSnap = !roadSnapOpts.angleSnap;
+  btnSnapAngle.classList.toggle('active', roadSnapOpts.angleSnap);
+});
+btnSnapNode.addEventListener('click', () => {
+  roadSnapOpts.nodeSnap = !roadSnapOpts.nodeSnap;
+  btnSnapNode.classList.toggle('active', roadSnapOpts.nodeSnap);
+});
+btnSnapGrid.addEventListener('click', () => {
+  roadSnapOpts.gridSnap = !roadSnapOpts.gridSnap;
+  btnSnapGrid.classList.toggle('active', roadSnapOpts.gridSnap);
+});
+
+btnBusStop.addEventListener('click', () => {
+  busStopSubActive = !busStopSubActive;
+  btnBusStop.classList.toggle('active', busStopSubActive);
+  clearRoadPlacement();
+  setCategory('roads');
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-sculpt]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeSculptTool = btn.dataset.sculpt as typeof activeSculptTool;
+    document.querySelectorAll<HTMLButtonElement>('[data-sculpt]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    setCategory('terrain');
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-water-tool]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeWaterTool = btn.dataset.waterTool as 'water_source' | 'water_remove';
+    document.querySelectorAll<HTMLButtonElement>('[data-water-tool]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    setCategory('water');
+  });
+});
+
 document.querySelectorAll<HTMLButtonElement>('[data-zone]').forEach((btn) => {
-  btn.addEventListener('click', () => setZoneTool(btn.dataset.zone as Exclude<ZoneType, 'none'>));
+  btn.addEventListener('click', () => {
+    activeZoneBrush = btn.dataset.zone as ZoneType;
+    document.querySelectorAll<HTMLButtonElement>('[data-zone]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    setCategory('zoning');
+  });
 });
-btnBusStop.addEventListener('click', setBusStopTool);
-btnCurveMode.addEventListener('click', toggleRoadDrawMode);
-btnCitClose.addEventListener('click', () => {
-  selectedCitizenId = null;
-  updateCitizenInspector();
+
+document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((btn) => {
+  btn.addEventListener('click', () => setSimSpeed(Number(btn.dataset.speed)));
 });
 
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((btn) => {
   btn.addEventListener('click', () => setInfoView(btn.dataset.view as InfoViewMode));
+});
+
+btnCollapseViews.addEventListener('click', () => {
+  const collapsed = elInfoViews.classList.toggle('collapsed');
+  btnCollapseViews.textContent = collapsed ? '›' : '‹';
 });
 
 btnTilesToggle.addEventListener('click', () => {
@@ -301,26 +524,53 @@ btnTilesToggle.addEventListener('click', () => {
   btnTilesToggle.classList.toggle('active', next);
 });
 
-btnZoningToggle.addEventListener('click', () => {
+const toggleZoningGrid = () => {
   showZoning = !showZoning;
-  roadRenderer.setShowZoningGrid(showZoning);
-  btnZoningToggle.classList.toggle('active', showZoning);
+  syncZoningGridToggles();
+};
+btnZoningToggle.addEventListener('click', toggleZoningGrid);
+btnSubZoningGrid.addEventListener('click', toggleZoningGrid);
+
+btnHelp.addEventListener('click', () => {
+  const hidden = elHelpPopover.classList.toggle('hidden');
+  btnHelp.classList.toggle('active', !hidden);
 });
+btnHelpClose.addEventListener('click', () => {
+  elHelpPopover.classList.add('hidden');
+  btnHelp.classList.remove('active');
+});
+
+btnTeleMin.addEventListener('click', () => {
+  const min = elTeleCard.classList.toggle('minimized');
+  btnTeleMin.textContent = min ? '+' : '−';
+});
+
+btnCitClose.addEventListener('click', () => {
+  selectedCitizenId = null;
+  updateCitizenInspector();
+});
+
+btnUndo.addEventListener('click', performUndo);
+btnRedo.addEventListener('click', performRedo);
 
 elBrushRadius.addEventListener('input', () => {
   brushRadius = Number(elBrushRadius.value);
+  elBrushRadiusVal.textContent = `${brushRadius}m`;
 });
 elBrushStrength.addEventListener('input', () => {
   brushStrength = Number(elBrushStrength.value);
+  elBrushStrengthVal.textContent = `${Math.round(brushStrength * 100)}%`;
+});
+elWaterFlow.addEventListener('input', () => {
+  waterFlowStrength = Number(elWaterFlow.value);
+  elWaterFlowVal.textContent = `${waterFlowStrength.toFixed(1)}x`;
 });
 elSunSlider.addEventListener('input', () => {
   timeOfDay = Number(elSunSlider.value);
-  const hh = Math.floor(timeOfDay);
-  const mm = Math.round((timeOfDay - hh) * 60);
-  elClock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  updateClockDisplay();
 });
 
-// --- Raycasting, Road Placement, Zoning, Bus Stops & Terraforming ---
+// --- Raycasting & Canvas Interaction ---
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
@@ -349,15 +599,12 @@ function updateTelemetryAt(pt: THREE.Vector3): void {
 
   if (s.waterDepth > 0.12) {
     elTeleBuildable.textContent = 'River / Bridge';
-    elTeleBuildable.className = 'tele-badge danger';
-  } else if (s.slope > 0.42) {
-    elTeleBuildable.textContent = 'Steep Cliff';
-    elTeleBuildable.className = 'tele-badge danger';
-  } else if (s.slope > 0.18) {
-    elTeleBuildable.textContent = 'Moderate Slope';
+    elTeleBuildable.className = 'tele-badge water';
+  } else if (s.slope > 0.28) {
+    elTeleBuildable.textContent = 'Steep Slope';
     elTeleBuildable.className = 'tele-badge warn';
   } else {
-    elTeleBuildable.textContent = s.tileUnlocked ? 'Buildable' : 'Locked Tile';
+    elTeleBuildable.textContent = s.tileUnlocked ? 'Buildable Ground' : 'Locked Tile';
     elTeleBuildable.className = s.tileUnlocked ? 'tele-badge' : 'tele-badge warn';
   }
 
@@ -375,14 +622,14 @@ let pointerDownY = 0;
 canvas.addEventListener('pointerdown', (ev) => {
   pointerDownX = ev.clientX;
   pointerDownY = ev.clientY;
-  if (ev.button === 2 && activeRoadType) {
+  if (ev.button === 2 && activeCategory === 'roads') {
     clearRoadPlacement();
     return;
   }
   if (ev.button !== 0) return;
 
-  // Click any walking pedestrian in Inspect mode to open the CS2 Citizen Agent Card!
-  if (activeTool === 'none' && !activeRoadType && activeZoneTool === 'none' && !busStopToolActive) {
+  // Inspect mode: click any walking pedestrian OR toggle Map Tile when tile overlay is on!
+  if (activeCategory === 'inspect') {
     setRayFromEvent(ev);
     const citHits = raycaster.intersectObject(citizenSys.group, true);
     const hitCit = citHits.find((h) => h.object.userData?.citizenId !== undefined);
@@ -391,47 +638,62 @@ canvas.addEventListener('pointerdown', (ev) => {
       updateCitizenInspector();
       return;
     }
+    if (terrain.isTileOverlayVisible()) {
+      const pt = raycastTerrain(ev);
+      if (pt) {
+        world.toggleTileUnlock(world.getTileIndexAtWorld(pt.x, pt.z));
+        terrain.rebuildTileOverlay();
+        updateHeaderStats();
+      }
+    }
+    return;
   }
 
   const pt = raycastTerrain(ev);
   if (!pt) return;
   lastHitWorld = pt;
 
-  if (busStopToolActive) {
+  if (activeCategory === 'bulldoze') {
+    const removedRoad = roadNet.bulldozeSegmentAt(pt.x, pt.z);
+    const removedBldg = !removedRoad && zoneMgr.bulldozeAt(pt.x, pt.z);
+    if (removedRoad) {
+      roadRenderer.rebuildAll();
+      terrain.rebuildForests();
+    }
+    if (removedRoad || removedBldg) {
+      updateHeaderStats();
+    }
+    return;
+  }
+
+  if (activeCategory === 'roads' && busStopSubActive) {
     const stop = zoneMgr.placeBusStopAt(pt.x, pt.z);
     if (stop) {
-      elRoadBannerText.textContent = `Bus Stop #${stop.id} placed (${zoneMgr.busStops.length} total stops on line)!`;
+      elRoadBannerText.textContent = `Bus Stop #${stop.id} placed (${zoneMgr.busStops.length} stops on line)!`;
       updateHeaderStats();
     } else {
-      elRoadBannerText.textContent = `Click closer to a ground road intersection to place a Bus Stop`;
+      elRoadBannerText.textContent = 'Click closer to a ground road intersection to place a Bus Stop';
     }
     return;
   }
 
-  if (activeZoneTool !== 'none') {
+  if (activeCategory === 'zoning') {
     isZonePainting = true;
     controls.enabled = false;
-    zoneMgr.paintZoneAt(pt.x, pt.z, activeZoneTool, 7.0);
+    zoneMgr.paintZoneAt(pt.x, pt.z, activeZoneBrush, 7.0);
     return;
   }
 
-  if (activeTool === 'none' && !activeRoadType && terrain.isTileOverlayVisible()) {
-    const tIdx = world.getTileIndexAtWorld(pt.x, pt.z);
-    world.toggleTileUnlock(tIdx);
-    terrain.rebuildTileOverlay();
-    updateHeaderStats();
+  if (activeCategory === 'water') {
+    world.applyTerraform(activeWaterTool, pt.x, pt.z, 6, waterFlowStrength, 0.05);
     return;
   }
 
-  if (activeTool !== 'none') {
+  if (activeCategory === 'terrain') {
     isSculpting = true;
     controls.enabled = false;
-    levelAnchorY = world.sampleAtWorld(pt.x, pt.z).height;
-    if (activeTool === 'water_source') {
-      world.applyTerraform('water_source', pt.x, pt.z, brushRadius, brushStrength, 0.05);
-      isSculpting = false;
-      controls.enabled = true;
-    }
+    levelAnchorY = world.getInterpolatedHeight(pt.x, pt.z);
+    sculptUndoSnapshot = new Float32Array(world.height);
   }
 });
 
@@ -439,40 +701,60 @@ canvas.addEventListener('pointermove', (ev) => {
   const pt = raycastTerrain(ev);
   if (!pt) {
     terrain.updateBrushRing(0, 0, brushRadius, false);
-    if (activeRoadType) roadRenderer.hidePreview();
+    if (activeCategory === 'roads') roadRenderer.hidePreview();
     return;
   }
   lastHitWorld = pt;
   updateTelemetryAt(pt);
 
-  if (activeZoneTool !== 'none') {
-    const col = activeZoneTool === 'residential' ? 0x3ad678 : activeZoneTool === 'commercial' ? 0x3b9eff : 0xf2b738;
+  if (activeCategory === 'bulldoze') {
+    terrain.updateBrushRing(pt.x, pt.z, 4.2, true, 0xff6b6b);
+    return;
+  }
+
+  if (activeCategory === 'zoning') {
+    const col =
+      activeZoneBrush === 'residential'
+        ? 0x3ad678
+        : activeZoneBrush === 'commercial'
+        ? 0x3b9eff
+        : activeZoneBrush === 'industrial'
+        ? 0xf2b738
+        : 0xff6b6b;
     terrain.updateBrushRing(pt.x, pt.z, 7.0, true, col);
     if (isZonePainting) {
-      zoneMgr.paintZoneAt(pt.x, pt.z, activeZoneTool, 7.0);
+      zoneMgr.paintZoneAt(pt.x, pt.z, activeZoneBrush, 7.0);
     }
     return;
   }
 
-  if (busStopToolActive) {
-    terrain.updateBrushRing(pt.x, pt.z, 4.0, true, 0x1eb8a6);
+  if (activeCategory === 'water') {
+    terrain.updateBrushRing(pt.x, pt.z, 6.0, true, activeWaterTool === 'water_source' ? 0x38d9ff : 0xff6b6b);
     return;
   }
 
-  if (activeRoadType) {
-    const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt);
+  if (activeCategory === 'roads') {
+    if (busStopSubActive) {
+      terrain.updateBrushRing(pt.x, pt.z, 4.0, true, 0x1eb8a6);
+      return;
+    }
+    const opts =
+      roadDrawMode === 'freeform'
+        ? { angleSnap: false, nodeSnap: roadSnapOpts.nodeSnap, gridSnap: false }
+        : roadSnapOpts;
+    const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt, opts);
     const curPt: Vec3 = { x: snapped.x, y: snapped.y, z: snapped.z };
     if (!roadStartPt) {
       roadRenderer.updatePreview(activeRoadType, null, null, curPt, null);
       elRoadBannerText.textContent = snapped.snapped
-        ? `${ROAD_SPECS[activeRoadType].label} · Snapped to road — click to start`
+        ? `${ROAD_SPECS[activeRoadType].label} · Snapped — click to start`
         : `${ROAD_SPECS[activeRoadType].label} · Click anywhere to start road`;
     } else if (roadDrawMode === 'curve' && !roadControlPt) {
-      const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, null);
+      const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, null, roadElevationMode);
       roadRenderer.updatePreview(activeRoadType, roadStartPt, prev, curPt, null);
-      elRoadBannerText.textContent = `Curve Step 2/3 · Click to set bend control point`;
+      elRoadBannerText.textContent = 'Curved Road (Step 2/3) · Click to set curve bend';
     } else {
-      const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, roadControlPt);
+      const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, roadControlPt, roadElevationMode);
       roadRenderer.updatePreview(activeRoadType, roadStartPt, prev, curPt, roadControlPt);
       elRoadBannerText.textContent = prev.valid
         ? `${prev.reason} · Click to build (Right-click to stop)`
@@ -481,32 +763,28 @@ canvas.addEventListener('pointermove', (ev) => {
     return;
   }
 
-  if (activeTool !== 'none') {
-    const color =
-      activeTool === 'water_source'
-        ? 0x38d9ff
-        : activeTool === 'lower'
+  if (activeCategory === 'terrain') {
+    const col =
+      activeSculptTool === 'lower'
         ? 0xff9b54
-        : activeTool === 'level'
+        : activeSculptTool === 'level'
         ? 0xf5d451
         : 0x3ee2b4;
-    terrain.updateBrushRing(
-      pt.x,
-      pt.z,
-      activeTool === 'water_source' ? 6 : brushRadius,
-      true,
-      color
-    );
+    terrain.updateBrushRing(pt.x, pt.z, brushRadius, true, col);
   }
 });
 
 canvas.addEventListener('pointerup', (ev) => {
-  if (ev.button !== 0 || !activeRoadType) return;
+  if (ev.button !== 0 || activeCategory !== 'roads' || busStopSubActive) return;
   if (Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY) > 7) return;
 
   const pt = raycastTerrain(ev);
   if (!pt) return;
-  const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt);
+  const opts =
+    roadDrawMode === 'freeform'
+      ? { angleSnap: false, nodeSnap: roadSnapOpts.nodeSnap, gridSnap: false }
+      : roadSnapOpts;
+  const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt, opts);
   const curPt: Vec3 = { x: snapped.x, y: snapped.y, z: snapped.z };
 
   if (!roadStartPt) {
@@ -515,10 +793,13 @@ canvas.addEventListener('pointerup', (ev) => {
     roadRenderer.updatePreview(activeRoadType, roadStartPt, null, curPt, null);
   } else if (roadDrawMode === 'curve' && !roadControlPt) {
     roadControlPt = curPt;
-    elRoadBannerText.textContent = `Curve Step 3/3 · Click destination to complete curved road`;
+    elRoadBannerText.textContent = 'Curved Road (Step 3/3) · Click destination to complete';
   } else {
-    const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, roadControlPt);
+    const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, roadControlPt, roadElevationMode);
     if (prev.valid && roadNet.commitRoad(activeRoadType, prev)) {
+      undoStack.push({ kind: 'road' });
+      redoStack.length = 0;
+      updateUndoRedoButtons();
       roadRenderer.rebuildAll();
       terrain.rebuildForests();
       roadStartPt = { ...prev.p3 };
@@ -537,6 +818,17 @@ window.addEventListener('pointerup', () => {
   if (isSculpting) {
     isSculpting = false;
     controls.enabled = true;
+    if (sculptUndoSnapshot) {
+      undoStack.push({
+        kind: 'terrain',
+        heightBefore: sculptUndoSnapshot,
+        heightAfter: new Float32Array(world.height)
+      });
+      if (undoStack.length > 20) undoStack.shift();
+      redoStack.length = 0;
+      sculptUndoSnapshot = null;
+      updateUndoRedoButtons();
+    }
     if (forestRefreshPending) {
       forestRefreshPending = false;
       terrain.rebuildForests();
@@ -544,7 +836,7 @@ window.addEventListener('pointerup', () => {
   }
 });
 
-// --- Keyboard Shortcuts & WASD Panning ---
+// --- Keyboard Shortcuts & WASD Camera Panning ---
 const pressedKeys = new Set<string>();
 const panForward = new THREE.Vector3();
 const panRight = new THREE.Vector3();
@@ -552,31 +844,43 @@ const panDelta = new THREE.Vector3();
 
 window.addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
+  if ((ev.ctrlKey || ev.metaKey) && k === 'z') {
+    ev.preventDefault();
+    performUndo();
+    return;
+  }
+  if ((ev.ctrlKey || ev.metaKey) && k === 'y') {
+    ev.preventDefault();
+    performRedo();
+    return;
+  }
+  if (k === 'w' && activeCategory === 'inspect' && !ev.repeat) {
+    // Allow W for Water tool when pressed cleanly, or WASD panning while held
+  }
   if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.startsWith('arrow')) {
     pressedKeys.add(k);
     return;
   }
   if (ev.repeat) return;
-  if (k === 'escape') setTool('none');
-  else if (k === 'q') setRoadType('local');
-  else if (k === 'e') setRoadType('arterial');
-  else if (k === 'r') setRoadType('highway');
-  else if (k === 'c') toggleRoadDrawMode();
-  else if (k === 'z') setZoneTool('residential');
-  else if (k === 'x') setZoneTool('commercial');
-  else if (k === 'v') setZoneTool('industrial');
-  else if (k === 'b') setBusStopTool();
-  else if (k === '1') setTool('raise');
-  else if (k === '2') setTool('lower');
-  else if (k === '3') setTool('level');
-  else if (k === '4') setTool('smooth');
-  else if (k === '5') setTool('water_source');
-  else if (k === '[') {
+  if (k === 'escape') setCategory('inspect');
+  else if (k === 'r') setCategory('roads');
+  else if (k === 't') setCategory('terrain');
+  else if (k === 'z') setCategory('zoning');
+  else if (k === 'b') setCategory('bulldoze');
+  else if (k === ' ') {
+    ev.preventDefault();
+    setSimSpeed(simSpeed === 0 ? 1 : 0);
+  } else if (k === '?') {
+    const hidden = elHelpPopover.classList.toggle('hidden');
+    btnHelp.classList.toggle('active', !hidden);
+  } else if (k === '[') {
     brushRadius = Math.max(4, brushRadius - 2);
     elBrushRadius.value = String(brushRadius);
+    elBrushRadiusVal.textContent = `${brushRadius}m`;
   } else if (k === ']') {
     brushRadius = Math.min(28, brushRadius + 2);
     elBrushRadius.value = String(brushRadius);
+    elBrushRadiusVal.textContent = `${brushRadius}m`;
   }
 });
 
@@ -607,17 +911,20 @@ function updateSunlight(): void {
   hemiLight.intensity = THREE.MathUtils.lerp(0.28, 0.95, dayT);
 }
 
+updateUndoRedoButtons();
 updateHeaderStats();
+updateClockDisplay();
 
 function animate(): void {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
+  const simDt = dt * simSpeed;
   const elapsed = clock.elapsedTime;
 
-  // 1. Live Terraforming Brush Stroke
-  if (isSculpting && lastHitWorld && activeTool !== 'none' && activeTool !== 'water_source') {
+  // 1. Live Terraforming Brush Stroke (works smoothly even while simulation is paused!)
+  if (isSculpting && lastHitWorld && activeCategory === 'terrain') {
     world.applyTerraform(
-      activeTool,
+      activeSculptTool,
       lastHitWorld.x,
       lastHitWorld.z,
       brushRadius,
@@ -631,11 +938,13 @@ function animate(): void {
   }
 
   // 2. Real-Time 2D Shallow-Water River Physics
-  waterTickAccum += dt;
-  if (waterTickAccum >= 0.033) {
-    world.stepWaterPhysics(Math.min(0.06, waterTickAccum));
-    terrain.syncWaterGeometry(elapsed);
-    waterTickAccum = 0;
+  if (simDt > 0) {
+    waterTickAccum += simDt;
+    if (waterTickAccum >= 0.033) {
+      world.stepWaterPhysics(Math.min(0.06, waterTickAccum));
+      terrain.syncWaterGeometry(elapsed);
+      waterTickAccum = 0;
+    }
   }
 
   // 3. Sync 3D Terrain Mesh whenever Heightmap is Edited
@@ -644,22 +953,24 @@ function animate(): void {
     terrain.syncTerrainGeometry();
   }
 
-  // 4. RCI Building Growth -> Citizen Agents (Decide/Mode/Pathfind/Curve) -> Kinematic Traffic!
-  const newlyGrown = zoneMgr.update(dt);
-  if (newlyGrown.length > 0) {
-    citizenSys.onNewBuildings(newlyGrown);
+  // 4. RCI Building Growth, Signals, Citizen Agents & Kinematic Traffic
+  if (simDt > 0) {
+    const newlyGrown = zoneMgr.update(simDt);
+    if (newlyGrown.length > 0) {
+      citizenSys.onNewBuildings(newlyGrown);
+    }
+
+    roadNet.updateSignals(simDt);
+    roadRenderer.updateSignalLights();
+
+    citizenSys.update(simDt, elapsed, timeOfDay, (req) => trafficMgr.spawnCommuterCar(req));
+    trafficMgr.update(simDt, citizenSys.getJaywalkers(), (busId, stopId) =>
+      citizenSys.handleBusAtStop(busId, stopId)
+    );
   }
 
-  roadNet.updateSignals(dt);
-  roadRenderer.updateSignalLights();
-
-  citizenSys.update(dt, elapsed, timeOfDay, (req) => trafficMgr.spawnCommuterCar(req));
-  trafficMgr.update(dt, citizenSys.getJaywalkers(), (busId, stopId) =>
-    citizenSys.handleBusAtStop(busId, stopId)
-  );
-
   statsAccum += dt;
-  if (statsAccum > 0.4) {
+  if (statsAccum > 0.35) {
     statsAccum = 0;
     updateHeaderStats();
     updateCitizenInspector();

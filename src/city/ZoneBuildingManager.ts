@@ -323,6 +323,27 @@ export class ZoneBuildingManager {
     return newlyBuilt;
   }
 
+  bulldozeAt(wx: number, wz: number): boolean {
+    for (const [id, b] of this.buildings) {
+      if (Math.hypot(b.x - wx, b.z - wz) < 3.4) {
+        this.buildingsGroup.remove(b.mesh);
+        this.buildings.delete(id);
+        this.cellZones.delete(b.cellId);
+        this.rebuildZonePaintMeshes();
+        return true;
+      }
+    }
+    for (let i = 0; i < this.busStops.length; i++) {
+      const st = this.busStops[i];
+      if (Math.hypot(st.x - wx, st.z - wz) < 3.5) {
+        this.stopsGroup.remove(st.mesh);
+        this.busStops.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
   getBuildingsByZone(zone: Exclude<ZoneType, 'none'>): CityBuilding[] {
     return [...this.buildings.values()].filter((b) => b.zone === zone);
   }
