@@ -185,7 +185,7 @@ export class ZoneBuildingManager {
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(cell.size * 0.9, cell.size * 0.9), mat);
       quad.rotation.x = -Math.PI / 2;
       quad.rotation.z = -cell.yaw;
-      quad.position.set(cell.cx, cell.cy + 0.06, cell.cz);
+      quad.position.set(cell.cx, this.world.getInterpolatedHeight(cell.cx, cell.cz) + 0.14, cell.cz);
       this.zonePaintGroup.add(quad);
     }
   }
@@ -288,7 +288,8 @@ export class ZoneBuildingManager {
 
       const id = this.nextBuildingId++;
       const mesh = this.buildProceduralBuildingMesh(zt, level, id * 17);
-      mesh.position.set(cell.cx, smp.height, cell.cz);
+      const bldgY = this.world.getInterpolatedHeight(cell.cx, cell.cz);
+      mesh.position.set(cell.cx, bldgY, cell.cz);
       mesh.rotation.y = cell.yaw + (cell.side > 0 ? -Math.PI / 2 : Math.PI / 2);
       mesh.userData = { buildingId: id };
       mesh.traverse((ch) => {

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import {
   evalCubicBezier,
   evalCubicBezierTangent,
+  ROAD_SIDEWALK_Y_OFFSET,
   ROAD_SPECS,
-  RoadNetwork
+  RoadNetwork,
+  sampleRoadSurfaceY
 } from '../roads/RoadNetwork';
 import { WorldGrid } from '../world/WorldGrid';
 import { BusStop, CityBuilding, ZoneBuildingManager } from '../city/ZoneBuildingManager';
@@ -551,9 +553,7 @@ export class CitizenSystem {
         const lat = (c.isJaywalking ? 0.45 : swCenter) * c.sideSign + c.lateralSpread;
         c.x = p.x + rx * lat;
         c.z = p.z + rz * lat;
-        c.y = activeSeg.isBridge
-          ? p.y + 0.14
-          : this.world.sampleAtWorld(c.x, c.z).height + 0.14;
+        c.y = sampleRoadSurfaceY(this.world, activeSeg, t, c.x, c.z, ROAD_SIDEWALK_Y_OFFSET);
 
         c.mesh.position.set(c.x, c.y + Math.abs(Math.sin(c.walkPhase)) * 0.05, c.z);
         c.mesh.rotation.y = Math.atan2(fwd ? tan.x : -tan.x, fwd ? tan.z : -tan.z);

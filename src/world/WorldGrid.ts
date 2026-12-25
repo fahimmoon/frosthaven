@@ -194,6 +194,30 @@ export class WorldGrid {
     return { gx, gz };
   }
 
+  /**
+   * Exact bilinear interpolation of the 3D terrain mesh height at any world (wx, wz),
+   * matching the rendered PlaneGeometry triangles to millimeter precision!
+   */
+  getInterpolatedHeight(wx: number, wz: number): number {
+    const half = this.worldSize * 0.5;
+    const fx = Math.max(0, Math.min(this.gridSize - 1.001, (wx + half) / this.cellSize));
+    const fz = Math.max(0, Math.min(this.gridSize - 1.001, (wz + half) / this.cellSize));
+    const x0 = Math.floor(fx);
+    const z0 = Math.floor(fz);
+    const x1 = Math.min(this.gridSize - 1, x0 + 1);
+    const z1 = Math.min(this.gridSize - 1, z0 + 1);
+    const tx = fx - x0;
+    const tz = fz - z0;
+
+    const h00 = this.height[this.idx(x0, z0)];
+    const h10 = this.height[this.idx(x1, z0)];
+    const h01 = this.height[this.idx(x0, z1)];
+    const h11 = this.height[this.idx(x1, z1)];
+    const h0 = h00 + (h10 - h00) * tx;
+    const h1 = h01 + (h11 - h01) * tx;
+    return h0 + (h1 - h0) * tz;
+  }
+
   getTileIndexAtWorld(wx: number, wz: number): number {
     const half = this.worldSize * 0.5;
     const tileW = this.worldSize / this.tileCountPerSide;

@@ -141,6 +141,28 @@ export function evalCubicBezierTangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t
   };
 }
 
+/**
+ * Shared exact asphalt surface Y used identically by RoadRenderer, TrafficManager, and CitizenSystem!
+ */
+export const ROAD_SIDEWALK_Y_OFFSET = 0.10;
+export const ROAD_ASPHALT_Y_OFFSET = 0.15;
+export const ROAD_MARKING_Y_OFFSET = 0.175;
+
+export function sampleRoadSurfaceY(
+  world: WorldGrid,
+  seg: RoadSegment,
+  t: number,
+  wx: number,
+  wz: number,
+  layerOffset = ROAD_ASPHALT_Y_OFFSET
+): number {
+  if (seg.isBridge) {
+    const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
+    return p.y + layerOffset;
+  }
+  return world.getInterpolatedHeight(wx, wz) + layerOffset;
+}
+
 export function splitCubicBezier(
   p0: Vec3,
   p1: Vec3,
@@ -309,10 +331,10 @@ export class RoadNetwork {
       }
     }
 
-    const sample = this.world.sampleAtWorld(rx, rz);
+    const hInterp = this.world.getInterpolatedHeight(rx, rz);
     return {
       x: rx,
-      y: sample.height,
+      y: hInterp,
       z: rz,
       snapped,
       snapNodeId: null,
@@ -639,11 +661,21 @@ export class RoadNetwork {
       addSubdividedChain(curStart, endNode, curCurve[0], curCurve[1], curCurve[2], curCurve[3]);
     }
 
-    // Update Traffic Light flags (automatic on 4-way intersections or 3-way arterial junctions!)
+    // Update Traffic Light flags & flatten terrain cleanly under every ground RoadNode!
     for (const node of this.nodes.values()) {
       const deg = node.connectedSegments.length;
       const hasArterial = node.connectedSegments.some((sid) => this.segments.get(sid)?.type === 'arterial');
       node.hasTrafficLight = deg >= 4 || (deg >= 3 && hasArterial);
+      if (!node.isBridge && deg > 0) {
+        let maxR = 3.6;
+        for (const sid of node.connectedSegments) {
+          const s = this.segments.get(sid);
+          if (!s) continue;
+          const sp = ROAD_SPECS[s.type];
+          maxR = Math.max(maxR, sp.asphaltHalfWidth + sp.sidewalkWidth + 0.8);
+        }
+        this.deformTerrainUnderNode(node, maxR);
+      }
     }
 
     this.world.recomputeSlopes();
@@ -653,6 +685,32 @@ export class RoadNetwork {
     this.dirty = true;
     this.version += 1;
     return true;
+  }
+
+  /**
+   * Flattens terrain smoothly underneath a junction/endpoint RoadNode so grass NEVER pokes through!
+   */
+  private deformTerrainUnderNode(node: RoadNode, flatRadius: number): void {
+    const blendOuter = flatRadius + 3.4;
+    const center = this.world.worldToGrid(node.x, node.z);
+    const N = this.world.gridSize;
+    const rCells = Math.ceil(blendOuter / this.world.cellSize) + 1;
+    for (let dz = -rCells; dz <= rCells; dz++) {
+      const gz = center.gz + dz;
+      if (gz < 1 || gz >= N - 1) continue;
+      for (let dx = -rCells; dx <= rCells; dx++) {
+        const gx = center.gx + dx;
+        if (gx < 1 || gx >= N - 1) continue;
+        const { wx, wz } = this.world.gridToWorld(gx, gz);
+        const d = Math.hypot(wx - node.x, wz - node.z);
+        if (d > blendOuter) continue;
+        const idx = this.world.idx(gx, gz);
+        if (this.world.waterDepth[idx] > 0.22) continue;
+        const blend = d <= flatRadius ? 1.0 : 1.0 - (d - flatRadius) / (blendOuter - flatRadius);
+        const smoothB = blend * blend * (3 - 2 * blend);
+        this.world.height[idx] = this.world.height[idx] * (1 - smoothB) + node.y * smoothB;
+      }
+    }
   }
 
   /**

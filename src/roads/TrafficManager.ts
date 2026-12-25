@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import {
   evalCubicBezier,
   evalCubicBezierTangent,
+  ROAD_ASPHALT_Y_OFFSET,
   ROAD_SPECS,
   RoadNetwork,
-  RoadSegment
+  RoadSegment,
+  sampleRoadSurfaceY
 } from './RoadNetwork';
 import { WorldGrid } from '../world/WorldGrid';
 import { BusStop, ZoneBuildingManager } from '../city/ZoneBuildingManager';
@@ -469,9 +471,7 @@ export class TrafficManager {
       const latOffset = this.getLaneOffset(activeSeg, actFwd, v.laneChoice);
       v.x = p.x + rx * latOffset;
       v.z = p.z + rz * latOffset;
-      v.y = activeSeg.isBridge
-        ? p.y + 0.14
-        : this.world.sampleAtWorld(v.x, v.z).height + 0.14;
+      v.y = sampleRoadSurfaceY(this.world, activeSeg, t, v.x, v.z, ROAD_ASPHALT_Y_OFFSET);
 
       const desiredYaw = Math.atan2(actFwd ? ux : -ux, actFwd ? uz : -uz);
       let diff = desiredYaw - v.yaw;
