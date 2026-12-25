@@ -6,21 +6,105 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>City Builder — Clean Slate</title>
+    <title>Karakoram Valley — Northern Pakistan City Builder</title>
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121820'/%3E%3Crect x='7' y='13' width='7' height='12' rx='1' fill='%2352b788'/%3E%3Crect x='17' y='7' width='8' height='18' rx='1' fill='%2374c69d'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101820'/%3E%3Cpath d='M4 24L13 9L19 18L23 13L28 24Z' fill='%2345b69c'/%3E%3C/svg%3E"
     />
   </head>
   <body>
     <div id="app">
       <canvas id="scene-canvas"></canvas>
-      <header class="hud-bar">
-        <span class="hud-title">City Builder</span>
-        <span class="hud-sep">·</span>
-        <span class="hud-sub">Clean Foundation Ready</span>
+
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-title">Karakoram Valley</span>
+          <span class="brand-sep">·</span>
+          <span class="brand-sub">Northern Pakistan</span>
+        </div>
+
+        <div class="top-stats">
+          <div class="stat-pill" title="Soil reserve (digging adds soil, raising spends soil)">
+            <span class="stat-k">Soil</span>
+            <span class="stat-v" id="stat-soil">5,000 m³</span>
+          </div>
+          <div class="stat-pill" title="Unlocked 5×5 playable map tiles">
+            <span class="stat-k">Tiles</span>
+            <span class="stat-v" id="stat-tiles">3 / 25</span>
+          </div>
+          <div class="stat-pill sun-pill" title="Time of day sunlight angle">
+            <span class="stat-k" id="stat-clock">11:30</span>
+            <input type="range" id="sun-slider" min="5" max="22" step="0.1" value="11.5" />
+          </div>
+        </div>
       </header>
+
+      <!-- Left Cities: Skylines Info Views Panel -->
+      <aside class="info-views" aria-label="Data grid info views">
+        <div class="panel-heading">Info Views</div>
+        <button class="view-btn active" data-view="normal">Normal</button>
+        <button class="view-btn" data-view="contours">Contours &amp; Slope</button>
+        <button class="view-btn" data-view="water">Water &amp; Flow</button>
+        <button class="view-btn" data-view="resources">Resources</button>
+        <button class="view-btn" data-view="wind">Wind</button>
+        <button class="view-btn" data-view="landValue">Land Value</button>
+        <div class="panel-divider"></div>
+        <button class="view-btn" id="btn-tiles-toggle">Map Tiles (5×5)</button>
+      </aside>
+
+      <!-- Bottom-Right Live Grid Telemetry Readout -->
+      <section class="telemetry-card" id="telemetry-card" aria-label="Cursor terrain telemetry">
+        <div class="tele-head">
+          <span>Grid Telemetry</span>
+          <span class="tele-badge" id="tele-buildable">Buildable</span>
+        </div>
+        <div class="tele-grid">
+          <div class="tele-row"><span>Elevation</span><strong id="tele-elev">0.0 m</strong></div>
+          <div class="tele-row"><span>Slope</span><strong id="tele-slope">0%</strong></div>
+          <div class="tele-row"><span>Water / Flow</span><strong id="tele-water">Dry</strong></div>
+          <div class="tele-row"><span>Groundwater</span><strong id="tele-gw">0%</strong></div>
+          <div class="tele-row"><span>Wind</span><strong id="tele-wind">0.0 m/s</strong></div>
+          <div class="tele-row"><span>Land Value</span><strong id="tele-lv">$0</strong></div>
+        </div>
+        <div class="tele-res" id="tele-res">No resource deposit</div>
+      </section>
+
+      <!-- Bottom Terraforming & Fluid Toolbar -->
+      <nav class="tool-dock" aria-label="Terraforming and environment tools">
+        <div class="tool-buttons">
+          <button class="tool-btn active" data-tool="none" title="Orbit & Inspect (Esc)">
+            <span>Inspect</span><kbd>Esc</kbd>
+          </button>
+          <button class="tool-btn" data-tool="raise" title="Raise Terrain (1)">
+            <span>Raise</span><kbd>1</kbd>
+          </button>
+          <button class="tool-btn" data-tool="lower" title="Lower Terrain / Dig Channel (2)">
+            <span>Lower</span><kbd>2</kbd>
+          </button>
+          <button class="tool-btn" data-tool="level" title="Flatten / Terrace (3)">
+            <span>Level</span><kbd>3</kbd>
+          </button>
+          <button class="tool-btn" data-tool="smooth" title="Smooth Slopes (4)">
+            <span>Smooth</span><kbd>4</kbd>
+          </button>
+          <button class="tool-btn" data-tool="water_source" title="Place Glacial Water Spawner (5)">
+            <span>+ Spring</span><kbd>5</kbd>
+          </button>
+        </div>
+        <div class="brush-controls" id="brush-controls">
+          <label>
+            <span>Size</span>
+            <input type="range" id="brush-radius" min="4" max="28" step="1" value="12" />
+          </label>
+          <label>
+            <span>Strength</span>
+            <input type="range" id="brush-strength" min="0.2" max="1.6" step="0.1" value="0.8" />
+          </label>
+        </div>
+      </nav>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
