@@ -1872,6 +1872,70 @@ export interface CarpentryData {
   buildProgress: number;
 }
 
+export type HouseStyle = 'cottage' | 'villa' | 'mansion';
+
+export interface HouseStyleSpec {
+  key: HouseStyle;
+  label: string;
+  subtitle: string;
+  woodCost: number;
+  baseBeds: number;
+  width: number;
+  depth: number;
+  scaleX: number;
+  scaleZ: number;
+  accentHex: number;
+}
+
+export const HOUSE_STYLES: Record<HouseStyle, HouseStyleSpec> = {
+  cottage: {
+    key: 'cottage',
+    label: 'Studio Cottage',
+    subtitle: 'Small · 5.6×4.4m · 2–6 beds',
+    woodCost: 20,
+    baseBeds: 2,
+    width: 5.6,
+    depth: 4.4,
+    scaleX: 0.78,
+    scaleZ: 0.85,
+    accentHex: 0xc28a56
+  },
+  villa: {
+    key: 'villa',
+    label: 'Family Villa',
+    subtitle: 'Medium · 7.2×5.2m · 4–8 beds',
+    woodCost: 25,
+    baseBeds: 4,
+    width: 7.2,
+    depth: 5.2,
+    scaleX: 1.0,
+    scaleZ: 1.0,
+    accentHex: 0x3b6e8c
+  },
+  mansion: {
+    key: 'mansion',
+    label: 'Luxury Mansion',
+    subtitle: 'Large · 8.4×5.8m · 6–10 beds',
+    woodCost: 38,
+    baseBeds: 6,
+    width: 8.4,
+    depth: 5.8,
+    scaleX: 1.16,
+    scaleZ: 1.12,
+    accentHex: 0xd9a84e
+  }
+};
+
+export interface CustomRoadSegment {
+  id: string;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  length: number;
+  angle: number;
+}
+
 export interface DormData {
   id: string;
   name: string;
@@ -1881,6 +1945,8 @@ export interface DormData {
   radius: number;
   x: number;
   z: number;
+  houseStyle?: HouseStyle;
+  customRotY?: number;
   tier: DormTier;
   exterior: DormExteriorState;
   interior: DormInteriorState;

@@ -6,6 +6,7 @@ import {
   CoalMineData,
   CoalRefineryData,
   CookhouseData,
+  CustomRoadSegment,
   DormData,
   ExportHouseData,
   GreenhouseData,
@@ -106,7 +107,10 @@ export class ArcticEnvironment {
   private readonly smokeSpriteMat: THREE.SpriteMaterial;
   private readonly emberSpriteMat: THREE.SpriteMaterial;
   private readonly builtWalkways = new Set<string>();
+  private readonly builtCustomRoads = new Set<string>();
   private readonly sideAmenitySpots: Array<{ x: number; z: number; r: number }> = [];
+  private readonly customRoadsGroup = new THREE.Group();
+  private readonly previewGroup = new THREE.Group();
   private readonly lanternHaloMat: THREE.SpriteMaterial;
 
   // Celestial Day/Night Sky Elements
@@ -394,6 +398,8 @@ export class ArcticEnvironment {
     scene.add(this.auroraMesh);
 
     this.group.add(this.walkwayGroup);
+    this.group.add(this.customRoadsGroup);
+    this.group.add(this.previewGroup);
     this.group.add(this.particleGroup);
     scene.add(this.group);
   }
@@ -1586,6 +1592,274 @@ export class ArcticEnvironment {
     }
 
     parent.add(amenity);
+  }
+
+  /**
+   * Renders a Cities: Skylines-style user-drawn 2-lane modern asphalt road segment
+   * with raised concrete sidewalks on BOTH sides, yellow center dashes, crosswalk bars, and LED streetlamps!
+   */
+  addCustomRoadMesh(seg: CustomRoadSegment): void {
+    if (this.builtCustomRoads.has(seg.id)) return;
+    this.builtCustomRoads.add(seg.id);
+
+    const g = new THREE.Group();
+    const mx = (seg.x1 + seg.x2) * 0.5;
+    const mz = (seg.z1 + seg.z2) * 0.5;
+    const my = getTerrainHeight(mx, mz);
+    const len = seg.length;
+    const yaw = Math.atan2(seg.x2 - seg.x1, seg.z2 - seg.z1);
+
+    const asphaltMat = new THREE.MeshStandardMaterial({
+      map: this.textures.asphalt,
+      color: 0x262c34,
+      roughness: 0.84,
+      metalness: 0.08
+    });
+    const sidewalkMat = new THREE.MeshStandardMaterial({
+      map: this.textures.concrete,
+      color: 0xaab4be,
+      roughness: 0.78
+    });
+    const dashMat = new THREE.MeshStandardMaterial({
+      color: 0xe8b648,
+      roughness: 0.55
+    });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: 0xe6eef6,
+      roughness: 0.58
+    });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x262e38, roughness: 0.36, metalness: 0.78 });
+    const glowMat = new THREE.MeshStandardMaterial({
+      color: 0xfff0cc,
+      emissive: 0xffb347,
+      emissiveIntensity: 2.2
+    });
+
+    g.position.set(mx, my, mz);
+    g.rotation.y = yaw;
+
+    // 2-lane asphalt carriageway (2.30 m wide) + rounded intersection end caps
+    const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.055, len + 0.6), asphaltMat);
+    roadMesh.position.y = 0.04;
+    roadMesh.receiveShadow = true;
+    g.add(roadMesh);
+
+    for (const ez of [-len * 0.5, len * 0.5]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.056, 14), asphaltMat);
+      cap.position.set(0, 0.04, ez);
+      cap.receiveShadow = true;
+      g.add(cap);
+    }
+
+    // Raised concrete sidewalks on BOTH sides (0.85 m wide each)
+    for (const side of [-1, 1]) {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.085, len), sidewalkMat);
+      sw.position.set(side * 1.575, 0.055, 0);
+      sw.receiveShadow = true;
+      g.add(sw);
+    }
+
+    // Dashed yellow center lane markings
+    const dashCount = Math.max(1, Math.floor(len / 2.4));
+    for (let i = 0; i < dashCount; i++) {
+      const dz = -len * 0.5 + (i + 0.5) * (len / dashCount);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 1.1), dashMat);
+      dash.position.set(0, 0.072, dz);
+      g.add(dash);
+    }
+
+    // Crisp white crosswalk bars at both ends
+    for (const ez of [-len * 0.5 + 0.7, len * 0.5 - 0.7]) {
+      for (const ox of [-0.72, -0.24, 0.24, 0.72]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.015, 0.55), stripeMat);
+        bar.position.set(ox, 0.073, ez);
+        g.add(bar);
+      }
+    }
+
+    // Modern LED streetlamps every ~10m along the sidewalk
+    const lampCount = Math.max(1, Math.floor(len / 10));
+    for (let i = 0; i < lampCount; i++) {
+      const lz = -len * 0.5 + (i + 0.5) * (len / lampCount);
+      const side = i % 2 === 0 ? 1 : -1;
+      const lamp = this.createLanternPost(steelMat, glowMat, false);
+      lamp.position.set(side * 1.85, 0.08, lz);
+      lamp.rotation.y = side > 0 ? Math.PI : 0;
+      g.add(lamp);
+    }
+
+    this.customRoadsGroup.add(g);
+  }
+
+  /**
+   * Connects a freely placed house cleanly to its nearest custom road or ring road with a paved driveway!
+   */
+  addFreeHouseDriveway(hx: number, hz: number, roadPt: { x: number; z: number }): void {
+    const dx = roadPt.x - hx;
+    const dz = roadPt.z - hz;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 2.2) return;
+    const ux = dx / dist;
+    const uz = dz / dist;
+    const startX = hx + ux * 2.5;
+    const startZ = hz + uz * 2.5;
+    const len = Math.max(0.8, dist - 2.6);
+    const mx = (startX + roadPt.x) * 0.5;
+    const mz = (startZ + roadPt.z) * 0.5;
+    const yaw = Math.atan2(dx, dz);
+
+    const asphaltMat = new THREE.MeshStandardMaterial({
+      map: this.textures.asphalt,
+      color: 0x303741,
+      roughness: 0.84
+    });
+    const curbMat = new THREE.MeshStandardMaterial({
+      map: this.textures.concrete,
+      color: 0xaab4be,
+      roughness: 0.78
+    });
+    const dg = new THREE.Group();
+    dg.position.set(mx, getTerrainHeight(mx, mz), mz);
+    dg.rotation.y = yaw;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.055, len), asphaltMat);
+    pad.position.y = 0.038;
+    pad.receiveShadow = true;
+    dg.add(pad);
+    for (const s of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, len), curbMat);
+      curb.position.set(s * 0.84, 0.048, 0);
+      dg.add(curb);
+    }
+    this.walkwayGroup.add(dg);
+  }
+
+  private clearPreviewGroup(): void {
+    this.previewGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose();
+      }
+    });
+    while (this.previewGroup.children.length > 0) {
+      this.previewGroup.remove(this.previewGroup.children[0]);
+    }
+  }
+
+  hideBuildPreview(): void {
+    if (this.previewGroup.children.length > 0) {
+      this.clearPreviewGroup();
+    }
+  }
+
+  /**
+   * Live Cities: Skylines 3D Ghost Road Pre-Detection Preview (Green = Valid, Red = Blocked!)
+   */
+  updateRoadPreview(
+    x1: number,
+    z1: number,
+    x2: number | null,
+    z2: number | null,
+    valid: boolean
+  ): void {
+    this.clearPreviewGroup();
+    const color = valid ? 0x2de08e : 0xff4d4d;
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    const ringMat = new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    });
+
+    // Start snap node ring
+    const r1 = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 22), ringMat);
+    r1.rotation.x = -Math.PI / 2;
+    r1.position.set(x1, getTerrainHeight(x1, z1) + 0.12, z1);
+    this.previewGroup.add(r1);
+
+    if (x2 !== null && z2 !== null) {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len > 0.3) {
+        const mx = (x1 + x2) * 0.5;
+        const mz = (z1 + z2) * 0.5;
+        const yaw = Math.atan2(x2 - x1, z2 - z1);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.08, len), mat);
+        strip.position.set(mx, getTerrainHeight(mx, mz) + 0.1, mz);
+        strip.rotation.y = yaw;
+        this.previewGroup.add(strip);
+
+        const r2 = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 22), ringMat);
+        r2.rotation.x = -Math.PI / 2;
+        r2.position.set(x2, getTerrainHeight(x2, z2) + 0.12, z2);
+        this.previewGroup.add(r2);
+      }
+    }
+  }
+
+  /**
+   * Live 3D Pre-Detection Ghost House Preview (Green = Valid, Red = Blocked!)
+   */
+  updateHousePreview(
+    x: number,
+    z: number,
+    rotY: number,
+    width: number,
+    depth: number,
+    valid: boolean,
+    roadPt: { x: number; z: number } | null
+  ): void {
+    this.clearPreviewGroup();
+    const color = valid ? 0x2de08e : 0xff4d4d;
+    const fillMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false
+    });
+    const lineMat = new THREE.LineBasicMaterial({ color });
+
+    const g = new THREE.Group();
+    g.position.set(x, getTerrainHeight(x, z), z);
+    g.rotation.y = rotY;
+
+    const boxGeom = new THREE.BoxGeometry(width, 2.6, depth);
+    const ghost = new THREE.Mesh(boxGeom, fillMat);
+    ghost.position.y = 1.3;
+    g.add(ghost);
+
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeom), lineMat);
+    edges.position.y = 1.3;
+    g.add(edges);
+
+    // Front-door facing chevron indicator (+Z)
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 3), fillMat);
+    arrow.rotation.x = Math.PI / 2;
+    arrow.position.set(0, 0.25, depth * 0.5 + 0.65);
+    g.add(arrow);
+
+    this.previewGroup.add(g);
+
+    // Subtle snapped driveway preview line to nearest road
+    if (valid && roadPt) {
+      const dx = roadPt.x - x;
+      const dz = roadPt.z - z;
+      const len = Math.hypot(dx, dz);
+      if (len > 2.4) {
+        const mx = (x + roadPt.x) * 0.5;
+        const mz = (z + roadPt.z) * 0.5;
+        const conn = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, Math.max(0.5, len - depth * 0.5)), fillMat);
+        conn.position.set(mx, getTerrainHeight(mx, mz) + 0.09, mz);
+        conn.rotation.y = Math.atan2(dx, dz);
+        this.previewGroup.add(conn);
+      }
+    }
   }
 
   /**

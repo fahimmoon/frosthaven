@@ -179,6 +179,11 @@
       <div class="mode-banner hidden" id="mode-banner">
         <span class="mode-dot"></span>
         <span id="mode-banner-text">Select a radial plot around the furnace to establish a small dorm (25 timber)</span>
+        <div id="house-style-bar" class="hidden" style="display:inline-flex;gap:4px;margin-left:6px;">
+          <button type="button" class="ctrl-btn" data-house-style="cottage" title="Small Studio Cottage (20W · 2-6 beds)">1 · Cottage</button>
+          <button type="button" class="ctrl-btn active" data-house-style="villa" title="Medium Family Villa (25W · 4-8 beds)">2 · Villa</button>
+          <button type="button" class="ctrl-btn" data-house-style="mansion" title="Large Luxury Mansion (38W · 6-10 beds)">3 · Mansion</button>
+        </div>
         <button class="banner-cancel" id="btn-cancel-build">Esc · Cancel</button>
       </div>
 
@@ -211,8 +216,20 @@
             </svg>
             <span class="dock-key">B</span>
           </div>
-          <span class="dock-label">Dorm</span>
-          <span class="dock-cost">25 wood</span>
+          <span class="dock-label">Houses</span>
+          <span class="dock-cost">3 types</span>
+        </button>
+
+        <button class="dock-btn primary" id="btn-build-road">
+          <div class="dock-head">
+            <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 20 8.5 4M19 20 15.5 4" />
+              <path d="M12 6v3M12 12v3M12 18v2" />
+            </svg>
+            <span class="dock-key">T</span>
+          </div>
+          <span class="dock-label">Road</span>
+          <span class="dock-cost">Freeform</span>
         </button>
 
         <button class="dock-btn primary" id="btn-build-hunter">

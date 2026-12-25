@@ -6,6 +6,8 @@ import {
   ExteriorItemKey,
   FURNACE_LEVELS,
   FurnaceLevel,
+  HOUSE_STYLES,
+  HouseStyle,
   InteriorItemKey,
   InteriorLevel,
   RadialPlot,
@@ -490,6 +492,7 @@ export class DormActor {
 
   private exteriorSnapshot: DormExteriorState;
   private interiorSnapshot: DormInteriorState;
+  private readonly houseStyle: HouseStyle;
   private lastOccupants = 4;
   private chimneyLocalPos = new THREE.Vector3(1.42, 4.95, -0.88);
   private roofOpenFactor = 0; // 0 = closed solid roof, 1 = removed cutaway
@@ -508,13 +511,16 @@ export class DormActor {
   constructor(data: DormData, mats: BuildingMaterials) {
     this.id = data.id;
     this.mats = mats;
+    this.houseStyle = data.houseStyle ?? 'villa';
     this.exteriorSnapshot = { ...data.exterior };
     this.interiorSnapshot = { ...data.interior };
     this.lastOccupants = Math.max(4, data.occupants);
 
+    const spec = HOUSE_STYLES[this.houseStyle];
     const y = getTerrainHeight(data.x, data.z);
     this.group.position.set(data.x, y, data.z);
-    this.group.rotation.y = Math.atan2(-data.x, -data.z);
+    this.group.rotation.y = data.customRotY !== undefined ? data.customRotY : Math.atan2(-data.x, -data.z);
+    this.group.scale.set(spec.scaleX, this.houseStyle === 'mansion' ? 1.08 : 1.0, spec.scaleZ);
     this.worldCenter.set(data.x, y + 1.5, data.z);
 
     this.windowMat = new THREE.MeshStandardMaterial({
@@ -644,8 +650,35 @@ export class DormActor {
     floorBoard.receiveShadow = true;
     this.shellGroup.add(floorBoard);
 
-    // --- 2. MODERN COMPOSITE & VERTICAL CEDAR EXTERIOR WALLS (Back wall split cleanly for Exterior Bathroom Door!) ---
-    const outerWallMat = ext.walls >= 2 ? m.darkCladding : m.concrete;
+    // --- 2. MODERN COMPOSITE & VERTICAL CEDAR EXTERIOR WALLS (styled uniquely per Cottage / Villa / Mansion!) ---
+    const isCottage = this.houseStyle === 'cottage';
+    const isMansion = this.houseStyle === 'mansion';
+    const outerWallMat = isCottage
+      ? m.timber
+      : isMansion
+        ? m.plasterWall
+        : ext.walls >= 2
+          ? m.darkCladding
+          : m.concrete;
+    if (isMansion) {
+      // Luxury Mansion gleaming brass entrance columns & front roof trim!
+      for (const mx of [-3.45, 3.45]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.16, bodyH + 0.22, 0.16), m.brass);
+        col.position.set(mx, wallY + 0.04, bodyD / 2 + 0.14);
+        this.shellGroup.add(col);
+      }
+      const mansionTrim = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.2, 0.1, 0.08), m.brass);
+      mansionTrim.position.set(0, floorY + bodyH - 0.08, bodyD / 2 + 0.08);
+      this.shellGroup.add(mansionTrim);
+    } else if (isCottage) {
+      // Studio Cottage cozy terracotta architectural fascia stripe!
+      const cotTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(bodyW + 0.16, 0.09, 0.07),
+        new THREE.MeshStandardMaterial({ color: 0xc26e46, roughness: 0.72 })
+      );
+      cotTrim.position.set(0, floorY + bodyH - 0.1, bodyD / 2 + 0.06);
+      this.shellGroup.add(cotTrim);
+    }
     const bathDoorX = 0.05;
     const bathDoorW = 0.88;
     const backLeftW = bodyW / 2 + bathDoorX - bathDoorW / 2;

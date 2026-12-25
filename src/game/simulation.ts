@@ -35,6 +35,7 @@ import {
   COOKHOUSE_UPGRADES,
   CookhouseData,
   CookhouseUpgradeKey,
+  CustomRoadSegment,
   DORM_TIERS,
   DormData,
   DormTier,
@@ -55,6 +56,8 @@ import {
   HOSPITAL_UPGRADES,
   HospitalData,
   HospitalUpgradeKey,
+  HOUSE_STYLES,
+  HouseStyle,
   HUNTER_UPGRADE_ORDER,
   HUNTER_UPGRADES,
   HunterLodgeData,
@@ -376,9 +379,11 @@ export class SettlementSimulation {
   readonly armyCamps: ArmyCampData[] = [];
   readonly prisons: PrisonData[] = [];
   readonly greenhouses: GreenhouseData[] = [];
+  readonly customRoads: CustomRoadSegment[] = [];
   readonly citizenRoster: CitizenRecord[] = [];
 
   private nextDormCounter = 1;
+  private nextRoadCounter = 1;
   private nextHunterCounter = 1;
   private nextCookhouseCounter = 1;
   private nextSawmillCounter = 1;
@@ -495,7 +500,8 @@ export class SettlementSimulation {
    * Lv.1 = 4 beds (2 double beds), Lv.2 = 6 beds (+Bay A upper bunk), Lv.3 = 8 beds (+Bay B upper bunk).
    */
   getDormCapacity(dorm: DormData): number {
-    return 4 + INTERIOR_ITEMS.bed.levels[dorm.interior.bed].capacityBonus;
+    const base = HOUSE_STYLES[dorm.houseStyle ?? 'villa'].baseBeds;
+    return base + INTERIOR_ITEMS.bed.levels[dorm.interior.bed].capacityBonus;
   }
 
   getDormExteriorWarmthBonus(dorm: DormData): number {
@@ -3276,29 +3282,282 @@ export class SettlementSimulation {
     return meat;
   }
 
-  establishDormOnPlot(plotId: string): DormData | null {
-    const plot = this.plots.find((p) => p.id === plotId);
-    if (!plot || !this.isPlotEmpty(plot)) return null;
-    if (!this.unlimitedResources && this.wood < BUILD_DORM_WOOD_COST) {
-      this.onToast({
-        text: `Need ${BUILD_DORM_WOOD_COST} timber to establish a small dorm`,
-        tone: 'warn'
-      });
+  private getAllBuildingObstacles(): Array<{ x: number; z: number; r: number }> {
+    const out: Array<{ x: number; z: number; r: number }> = [];
+    for (const d of this.dorms) {
+      const sp = HOUSE_STYLES[d.houseStyle ?? 'villa'];
+      out.push({ x: d.x, z: d.z, r: Math.hypot(sp.width * 0.5, sp.depth * 0.5) + 0.5 });
+    }
+    for (const l of this.hunterLodges) out.push({ x: l.x, z: l.z, r: 4.5 });
+    for (const ch of this.cookhouses) out.push({ x: ch.x, z: ch.z, r: 4.5 });
+    for (const sm of this.sawmills) out.push({ x: sm.x, z: sm.z, r: 4.5 });
+    for (const cp of this.carpentries) out.push({ x: cp.x, z: cp.z, r: 4.5 });
+    for (const eh of this.exportHouses) out.push({ x: eh.x, z: eh.z, r: 4.6 });
+    for (const h of this.hospitals) out.push({ x: h.x, z: h.z, r: 5.1 });
+    for (const cm of this.coalMines) out.push({ x: cm.x, z: cm.z, r: 4.5 });
+    for (const cr of this.coalRefineries) out.push({ x: cr.x, z: cr.z, r: 4.5 });
+    for (const ac of this.armyCamps) out.push({ x: ac.x, z: ac.z, r: 4.6 });
+    for (const pr of this.prisons) out.push({ x: pr.x, z: pr.z, r: 4.6 });
+    for (const gh of this.greenhouses) out.push({ x: gh.x, z: gh.z, r: 4.8 });
+    return out;
+  }
+
+  private distPointToSegment(px: number, pz: number, x1: number, z1: number, x2: number, z2: number): { dist: number; cx: number; cz: number } {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const lenSq = dx * dx + dz * dz;
+    const t = lenSq > 0.0001 ? Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / lenSq)) : 0;
+    const cx = x1 + t * dx;
+    const cz = z1 + t * dz;
+    return { dist: Math.hypot(px - cx, pz - cz), cx, cz };
+  }
+
+  /**
+   * Snaps a road endpoint cleanly to existing custom road nodes or ring roads (Cities: Skylines style!).
+   */
+  snapRoadPoint(x: number, z: number): { x: number; z: number; snapped: boolean } {
+    for (const rd of this.customRoads) {
+      for (const [ex, ez] of [
+        [rd.x1, rd.z1],
+        [rd.x2, rd.z2]
+      ]) {
+        if (Math.hypot(x - ex, z - ez) < 2.6) {
+          return { x: ex, z: ez, snapped: true };
+        }
+      }
+    }
+    const r = Math.hypot(x, z);
+    if (r > 0.5) {
+      for (const ringR of [8.4, 24.8, 40.4, 55.2]) {
+        if (Math.abs(r - ringR) < 2.2) {
+          const s = ringR / r;
+          return { x: x * s, z: z * s, snapped: true };
+        }
+      }
+    }
+    return { x, z, snapped: false };
+  }
+
+  /**
+   * Real-time pre-detection validator for Cities: Skylines freeform road drawing!
+   */
+  validateCustomRoad(
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number
+  ): { valid: boolean; reason: string; length: number } {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    if (length < 4.0) return { valid: false, reason: 'Drag further (min 4m road)', length };
+    if (length > 42.0) return { valid: false, reason: 'Road segment too long (max 42m)', length };
+
+    // Sample points along road to verify City Center, Crater Rim & Building clearances
+    const samples = Math.max(4, Math.ceil(length / 2.2));
+    const buildings = this.getAllBuildingObstacles();
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const sx = x1 + (x2 - x1) * t;
+      const sz = z1 + (z2 - z1) * t;
+      const r = Math.hypot(sx, sz);
+      if (r < 7.8) return { valid: false, reason: 'Blocked by City Center plaza', length };
+      if (r > 58.8) return { valid: false, reason: 'Outside crater basin', length };
+      for (const b of buildings) {
+        if (Math.hypot(sx - b.x, sz - b.z) < b.r + 1.45) {
+          return { valid: false, reason: 'Overlaps existing building', length };
+        }
+      }
+    }
+    return { valid: true, reason: `Click to build ${Math.round(length)}m 2-lane road`, length };
+  }
+
+  addCustomRoad(x1: number, z1: number, x2: number, z2: number): CustomRoadSegment | null {
+    const check = this.validateCustomRoad(x1, z1, x2, z2);
+    if (!check.valid) {
+      this.onToast({ text: check.reason, tone: 'warn' });
       return null;
     }
-    if (!this.unlimitedResources) {
-      this.wood -= BUILD_DORM_WOOD_COST;
+    const seg: CustomRoadSegment = {
+      id: `road-${this.nextRoadCounter++}`,
+      x1,
+      z1,
+      x2,
+      z2,
+      length: check.length,
+      angle: Math.atan2(z2 - z1, x2 - x1)
+    };
+    this.customRoads.push(seg);
+    this.onToast({
+      text: `Built ${Math.round(seg.length)}m modern road with sidewalks — you can place houses right along it!`,
+      tone: 'success'
+    });
+    return seg;
+  }
+
+  /**
+   * Real-time pre-detection validator for placing ANY of the 3 house sizes/styles anywhere!
+   * Auto-orients the house toward the nearest road (custom road OR ring road) and ensures
+   * ZERO overlap with roads, sidewalks, City Center, or any existing building!
+   */
+  validateFreeHousePlacement(
+    x: number,
+    z: number,
+    style: HouseStyle
+  ): {
+    valid: boolean;
+    reason: string;
+    rotY: number;
+    nearestRoadPt: { x: number; z: number } | null;
+  } {
+    const spec = HOUSE_STYLES[style];
+    const clearR = Math.max(spec.width, spec.depth) * 0.5 + 0.55;
+    const r = Math.hypot(x, z);
+
+    // Find nearest road point (custom road OR ring road) so house auto-faces the road!
+    let bestDist = Infinity;
+    let nearestRoadPt: { x: number; z: number } | null = null;
+    for (const rd of this.customRoads) {
+      const res = this.distPointToSegment(x, z, rd.x1, rd.z1, rd.x2, rd.z2);
+      if (res.dist < bestDist) {
+        bestDist = res.dist;
+        nearestRoadPt = { x: res.cx, z: res.cz };
+      }
     }
-    const dorm = this.establishDormInternal(plot, true);
+    if (r > 0.5) {
+      for (const ringR of [8.4, 24.8, 40.4, 55.2]) {
+        const d = Math.abs(r - ringR);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestRoadPt = { x: (x / r) * ringR, z: (z / r) * ringR };
+        }
+      }
+    }
+
+    const rotY = nearestRoadPt
+      ? Math.atan2(nearestRoadPt.x - x, nearestRoadPt.z - z)
+      : Math.atan2(-x, -z);
+
+    if (r < 11.2) return { valid: false, reason: 'Too close to City Center', rotY, nearestRoadPt };
+    if (r > 57.5) return { valid: false, reason: 'Outside crater basin', rotY, nearestRoadPt };
+
+    // Check clearance against all 4 Ring Roads (half-width 2.0m including raised sidewalks)
+    for (const ringR of [8.4, 24.8, 40.4, 55.2]) {
+      if (Math.abs(r - ringR) < 2.0 + spec.depth * 0.5 + 0.45) {
+        return { valid: false, reason: 'Overlaps circular road or sidewalk', rotY, nearestRoadPt };
+      }
+    }
+
+    // Check clearance against all 4 Diagonal Avenues
+    for (const a of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
+      if (Math.cos(a) * x + Math.sin(a) * z > 0) {
+        const perp = Math.abs(-Math.sin(a) * x + Math.cos(a) * z);
+        if (perp < 2.0 + spec.width * 0.5 + 0.35) {
+          return { valid: false, reason: 'Overlaps diagonal avenue', rotY, nearestRoadPt };
+        }
+      }
+    }
+
+    // Check clearance against all User-Drawn Custom Roads
+    for (const rd of this.customRoads) {
+      const res = this.distPointToSegment(x, z, rd.x1, rd.z1, rd.x2, rd.z2);
+      if (res.dist < 2.0 + spec.depth * 0.5 + 0.4) {
+        return { valid: false, reason: 'Overlaps custom road or sidewalk', rotY, nearestRoadPt };
+      }
+    }
+
+    // Check clearance against ALL existing buildings
+    for (const b of this.getAllBuildingObstacles()) {
+      if (Math.hypot(x - b.x, z - b.z) < b.r + clearR - 0.35) {
+        return { valid: false, reason: 'Overlaps existing building', rotY, nearestRoadPt };
+      }
+    }
+
+    return {
+      valid: true,
+      reason: `Click to build ${spec.label} (${spec.subtitle})`,
+      rotY,
+      nearestRoadPt
+    };
+  }
+
+  establishFreeHouse(x: number, z: number, style: HouseStyle = 'villa'): DormData | null {
+    const spec = HOUSE_STYLES[style];
+    const check = this.validateFreeHousePlacement(x, z, style);
+    if (!check.valid) {
+      this.onToast({ text: check.reason, tone: 'warn' });
+      return null;
+    }
+    if (!this.unlimitedResources && this.wood < spec.woodCost) {
+      this.onToast({ text: `Need ${spec.woodCost} timber for ${spec.label}`, tone: 'warn' });
+      return null;
+    }
+    if (!this.unlimitedResources) this.wood -= spec.woodCost;
+
+    const idx = this.nextDormCounter++;
+    const name = `${DORM_NAMES[(idx - 1) % DORM_NAMES.length]} (${spec.label})`;
+    const id = `dorm-${idx}`;
+    const r = Math.hypot(x, z);
+    const angle = Math.atan2(z, x);
+
+    const dorm: DormData = {
+      id,
+      name,
+      plotId: `free-${id}`,
+      ring: r < 25 ? 'inner' : 'outer',
+      angle,
+      radius: r,
+      x,
+      z,
+      houseStyle: style,
+      customRotY: check.rotY,
+      tier: 1,
+      exterior: { roof: 1, walls: 1, porch: 1, chimney: 1, yard: 1 },
+      interior: { bed: 1, stove: 1, insulation: 1, carpet: 1, table: 1, lamp: 1 },
+      occupants: 0,
+      insideCount: 0,
+      sleepingCount: 0,
+      interiorTemp: 16,
+      warmthBand: 'warm',
+      comfortScore: 26,
+      buildProgress: 0.05
+    };
+    this.dorms.push(dorm);
+    this.redistributeOccupants();
     this.recomputeThermalStates();
     this.onToast({
-      text: `Established ${dorm.name}. Zoom in to inspect and furnish the interior`,
+      text: `Built ${spec.label} (${spec.baseBeds} beds). Zoom in to inspect the interior!`,
       tone: 'success'
     });
     return dorm;
   }
 
-  private establishDormInternal(plot: RadialPlot, animateBuild: boolean): DormData {
+  establishDormOnPlot(plotId: string, style: HouseStyle = 'villa'): DormData | null {
+    const plot = this.plots.find((p) => p.id === plotId);
+    if (!plot || !this.isPlotEmpty(plot)) return null;
+    const spec = HOUSE_STYLES[style];
+    if (!this.unlimitedResources && this.wood < spec.woodCost) {
+      this.onToast({
+        text: `Need ${spec.woodCost} timber to establish a ${spec.label}`,
+        tone: 'warn'
+      });
+      return null;
+    }
+    if (!this.unlimitedResources) {
+      this.wood -= spec.woodCost;
+    }
+    const dorm = this.establishDormInternal(plot, true, style);
+    this.recomputeThermalStates();
+    this.onToast({
+      text: `Established ${dorm.name} (${spec.label}). Zoom in to inspect and furnish the interior`,
+      tone: 'success'
+    });
+    return dorm;
+  }
+
+  private establishDormInternal(
+    plot: RadialPlot,
+    animateBuild: boolean,
+    style: HouseStyle = 'villa'
+  ): DormData {
     const idx = this.nextDormCounter++;
     const name = DORM_NAMES[(idx - 1) % DORM_NAMES.length];
     const id = `dorm-${idx}`;
@@ -3313,6 +3572,7 @@ export class SettlementSimulation {
       radius: plot.radius,
       x: plot.x,
       z: plot.z,
+      houseStyle: style,
       tier: 1,
       exterior: {
         roof: 1,

@@ -43,6 +43,8 @@ import {
   HOSPITAL_UPGRADE_ORDER,
   HOSPITAL_UPGRADES,
   HospitalUpgradeKey,
+  HOUSE_STYLES,
+  HouseStyle,
   HUNTER_UPGRADE_ORDER,
   HUNTER_UPGRADES,
   HunterUpgradeKey,
@@ -117,6 +119,8 @@ const elInspTitle = document.getElementById('insp-title')!;
 const elInspBody = document.getElementById('insp-body')!;
 
 const btnBuildDorm = document.getElementById('btn-build-dorm')!;
+const btnBuildRoad = document.getElementById('btn-build-road')!;
+const elHouseStyleBar = document.getElementById('house-style-bar')!;
 const btnBuildHunter = document.getElementById('btn-build-hunter')!;
 const btnBuildCookhouse = document.getElementById('btn-build-cookhouse')!;
 const btnBuildSawmill = document.getElementById('btn-build-sawmill')!;
@@ -395,8 +399,13 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new DormActor(dorm, buildingMats);
       dormActors.set(dorm.id, actor);
       dormGroup.add(actor.group);
-      env.ensureDormWalkway(dorm, 'dorm');
+      if (!dorm.plotId.startsWith('free-')) {
+        env.ensureDormWalkway(dorm, 'dorm');
+      }
     }
+  }
+  for (const rd of sim.customRoads) {
+    env.addCustomRoadMesh(rd);
   }
   for (const lodge of sim.hunterLodges) {
     if (!hunterActors.has(lodge.id)) {
@@ -525,7 +534,9 @@ function syncDormActorsAndEnvironment(): void {
 syncDormActorsAndEnvironment();
 
 // --- Interaction State ---
-let buildMode: 'dorm' | 'hunter' | 'cookhouse' | 'sawmill' | 'carpentry' | 'export' | 'hospital' | 'coalmine' | 'refinery' | 'army' | 'prison' | 'greenhouse' | null = null;
+let buildMode: 'dorm' | 'road' | 'hunter' | 'cookhouse' | 'sawmill' | 'carpentry' | 'export' | 'hospital' | 'coalmine' | 'refinery' | 'army' | 'prison' | 'greenhouse' | null = null;
+let selectedHouseStyle: HouseStyle = 'villa';
+let roadDrawStart: { x: number; z: number } | null = null;
 let heatOverlayManual = false;
 let hoveredPlotId: string | null = null;
 type Selection =
@@ -565,12 +576,26 @@ let highlightedCarpentryItem: CarpentryUpgradeKey | null = null;
 let forceOpenRoofBuildingId: string | null = null;
 let lastInspectorKey = '';
 
+function setHouseStyle(style: HouseStyle): void {
+  selectedHouseStyle = style;
+  elHouseStyleBar.querySelectorAll<HTMLButtonElement>('[data-house-style]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.houseStyle === style);
+  });
+  if (buildMode === 'dorm') {
+    const sp = HOUSE_STYLES[style];
+    elModeBannerText.textContent = `${sp.label} (${sp.subtitle} · ${sp.woodCost}W) · Tap plot or along any road`;
+  }
+}
+
 function setBuildMode(
-  mode: 'dorm' | 'hunter' | 'cookhouse' | 'sawmill' | 'carpentry' | 'export' | 'hospital' | 'coalmine' | 'refinery' | 'army' | 'prison' | 'greenhouse' | null
+  mode: 'dorm' | 'road' | 'hunter' | 'cookhouse' | 'sawmill' | 'carpentry' | 'export' | 'hospital' | 'coalmine' | 'refinery' | 'army' | 'prison' | 'greenhouse' | null
 ): void {
   buildMode = mode;
   hoveredPlotId = null;
+  roadDrawStart = null;
+  env.hideBuildPreview();
   btnBuildDorm.classList.toggle('active', mode === 'dorm');
+  btnBuildRoad.classList.toggle('active', mode === 'road');
   btnBuildHunter.classList.toggle('active', mode === 'hunter');
   btnBuildCookhouse.classList.toggle('active', mode === 'cookhouse');
   btnBuildSawmill.classList.toggle('active', mode === 'sawmill');
@@ -583,8 +608,13 @@ function setBuildMode(
   btnBuildPrison.classList.toggle('active', mode === 'prison');
   btnBuildGreenhouse.classList.toggle('active', mode === 'greenhouse');
   elModeBanner.classList.toggle('hidden', mode === null);
+  elHouseStyleBar.classList.toggle('hidden', mode !== 'dorm');
+  elHouseStyleBar.style.display = mode === 'dorm' ? 'inline-flex' : 'none';
   if (mode === 'dorm') {
-    elModeBannerText.textContent = 'Tap a radial plot · Dorm house (25 wood)';
+    const sp = HOUSE_STYLES[selectedHouseStyle];
+    elModeBannerText.textContent = `${sp.label} (${sp.subtitle} · ${sp.woodCost}W) · Tap plot or along any road`;
+  } else if (mode === 'road') {
+    elModeBannerText.textContent = 'Road builder · Click ground or road to start a 2-lane road (Esc to stop)';
   } else if (mode === 'hunter') {
     elModeBannerText.textContent = 'Tap a radial plot · Market shop (30 wood)';
   } else if (mode === 'cookhouse') {
@@ -842,9 +872,54 @@ canvas.addEventListener('pointermove', (ev) => {
 
   if (buildMode) {
     hideTooltip();
+    if (buildMode === 'road') {
+      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
+      if (groundHits.length > 0) {
+        const pt = groundHits[0].point;
+        const snapped = sim.snapRoadPoint(pt.x, pt.z);
+        if (roadDrawStart) {
+          const check = sim.validateCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
+          env.updateRoadPreview(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z, check.valid);
+          elModeBannerText.textContent = `Road · ${check.reason}`;
+          canvas.classList.toggle('pointer', check.valid);
+        } else {
+          env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
+          elModeBannerText.textContent = snapped.snapped
+            ? 'Road · Snapped to road node — click to start drawing'
+            : 'Road · Click anywhere on ground to start drawing a 2-lane road';
+          canvas.classList.add('pointer');
+        }
+      }
+      return;
+    }
+
     const plotTargets = Array.from(placementViz.plotMeshes.values()).filter((m) => m.visible);
     const hits = raycaster.intersectObjects(plotTargets, false);
     hoveredPlotId = hits.length > 0 ? (hits[0].object.userData.plotId as string) : null;
+
+    if (buildMode === 'dorm') {
+      const sp = HOUSE_STYLES[selectedHouseStyle];
+      if (hoveredPlotId) {
+        const plot = sim.plots.find((p) => p.id === hoveredPlotId);
+        if (plot) {
+          env.updateHousePreview(plot.x, plot.z, Math.atan2(-plot.x, -plot.z), sp.width, sp.depth, true, null);
+          elModeBannerText.textContent = `${sp.label} · Click radial plot to build (${sp.woodCost}W)`;
+          canvas.classList.add('pointer');
+          return;
+        }
+      }
+      // Live freeform Cities: Skylines pre-detection anywhere alongside roads!
+      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
+      if (groundHits.length > 0) {
+        const pt = groundHits[0].point;
+        const check = sim.validateFreeHousePlacement(pt.x, pt.z, selectedHouseStyle);
+        env.updateHousePreview(pt.x, pt.z, check.rotY, sp.width, sp.depth, check.valid, check.nearestRoadPt);
+        elModeBannerText.textContent = `${sp.label} · ${check.reason}`;
+        canvas.classList.toggle('pointer', check.valid);
+        return;
+      }
+    }
+
     canvas.classList.toggle('pointer', hoveredPlotId !== null);
     return;
   }
@@ -1060,12 +1135,33 @@ canvas.addEventListener('pointerup', (ev) => {
   raycaster.setFromCamera(pointerNDC, camera);
 
   if (buildMode !== null) {
+    if (buildMode === 'road') {
+      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
+      if (groundHits.length > 0) {
+        const pt = groundHits[0].point;
+        const snapped = sim.snapRoadPoint(pt.x, pt.z);
+        if (!roadDrawStart) {
+          roadDrawStart = { x: snapped.x, z: snapped.z };
+          env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
+          elModeBannerText.textContent = 'Road · Move cursor to set direction & length, then click to build!';
+        } else {
+          const seg = sim.addCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
+          if (seg) {
+            env.addCustomRoadMesh(seg);
+            roadDrawStart = { x: seg.x2, z: seg.z2 };
+            env.updateRoadPreview(seg.x2, seg.z2, null, null, true);
+          }
+        }
+      }
+      return;
+    }
+
     const plotTargets = Array.from(placementViz.plotMeshes.values()).filter((m) => m.visible);
     const hits = raycaster.intersectObjects(plotTargets, false);
     if (hits.length > 0) {
       const plotId = hits[0].object.userData.plotId as string;
       if (buildMode === 'dorm') {
-        const built = sim.establishDormOnPlot(plotId);
+        const built = sim.establishDormOnPlot(plotId, selectedHouseStyle);
         if (built) {
           syncDormActorsAndEnvironment();
           setBuildMode(null);
@@ -1147,6 +1243,22 @@ canvas.addEventListener('pointerup', (ev) => {
           syncDormActorsAndEnvironment();
           setBuildMode(null);
           setSelection({ type: 'greenhouse', id: builtGh.id });
+        }
+      }
+    } else if (buildMode === 'dorm') {
+      // Freeform Cities: Skylines house placement anywhere alongside custom or ring roads!
+      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
+      if (groundHits.length > 0) {
+        const pt = groundHits[0].point;
+        const check = sim.validateFreeHousePlacement(pt.x, pt.z, selectedHouseStyle);
+        const built = sim.establishFreeHouse(pt.x, pt.z, selectedHouseStyle);
+        if (built) {
+          if (check.nearestRoadPt) {
+            env.addFreeHouseDriveway(built.x, built.z, check.nearestRoadPt);
+          }
+          syncDormActorsAndEnvironment();
+          setBuildMode(null);
+          setSelection({ type: 'dorm', id: built.id });
         }
       }
     }
@@ -4049,12 +4161,22 @@ function updateHUD(): void {
 btnBuildDorm.addEventListener('click', () => {
   if (buildMode !== 'dorm' && !sim.canBuildDorm()) {
     pushToast({
-      text: `Need ${BUILD_DORM_WOOD_COST} timber to establish a small dorm`,
+      text: `Need ${BUILD_DORM_WOOD_COST} timber to establish a house`,
       tone: 'warn'
     });
     return;
   }
   setBuildMode(buildMode === 'dorm' ? null : 'dorm');
+});
+
+btnBuildRoad.addEventListener('click', () => {
+  setBuildMode(buildMode === 'road' ? null : 'road');
+});
+
+elHouseStyleBar.querySelectorAll<HTMLButtonElement>('[data-house-style]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setHouseStyle(btn.dataset.houseStyle as HouseStyle);
+  });
 });
 
 btnBuildHunter.addEventListener('click', () => {
@@ -4250,6 +4372,10 @@ window.addEventListener('keydown', (ev) => {
   }
   if (ev.repeat) return;
   if (k === 'b') btnBuildDorm.click();
+  else if (k === 't') btnBuildRoad.click();
+  else if (buildMode === 'dorm' && k === '1') setHouseStyle('cottage');
+  else if (buildMode === 'dorm' && k === '2') setHouseStyle('villa');
+  else if (buildMode === 'dorm' && k === '3') setHouseStyle('mansion');
   else if (k === 'n') btnBuildHunter.click();
   else if (k === 'c') btnBuildCookhouse.click();
   else if (k === 'l') btnBuildSawmill.click();
