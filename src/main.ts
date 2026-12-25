@@ -2662,23 +2662,23 @@ function renderInspector(force = false): void {
     lastInspectorKey = key;
 
     elInspector.classList.remove('hidden');
-    elInspKicker.textContent = `Grand export exchange · Tier ${eh.tier} · ${goldPerBox} gold/box`;
+    elInspKicker.textContent = `Global export hub · Tier ${eh.tier} · ${goldPerBox} gold/pallet`;
     elInspTitle.textContent = eh.name;
 
     const furnBoxes = Math.max(0, eh.packedBoxes - eh.packedCoalBoxes - (eh.packedCropBoxes ?? 0) - (eh.packedMeatBoxes ?? 0) - (eh.packedLumberBoxes ?? 0));
     const wagonLabel =
       eh.wagonState === 'departing'
-        ? 'On route to city'
+        ? 'EV Semi on highway'
         : eh.wagonState === 'returning'
-        ? 'Returning empty'
+        ? 'EV Semi returning'
         : canExport
-        ? 'Ready to depart'
+        ? 'Ready to dispatch'
         : 'Docked & loading';
 
     const statsHtml = `
       <div class="stat-grid">
         <div class="stat-cell">
-          <div class="stat-k">Packed crates</div>
+          <div class="stat-k">Packed pallets</div>
           <div class="stat-v ${canExport ? 'warm' : ''}">${eh.packedBoxes} / ${eh.maxBoxes}</div>
         </div>
         <div class="stat-cell">
@@ -2686,7 +2686,7 @@ function renderInspector(force = false): void {
           <div class="stat-v warm">${eh.totalGoldEarned} g</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Horse wagon</div>
+          <div class="stat-k">EV Freight Semi</div>
           <div class="stat-v" style="font-size:14px;">${wagonLabel}</div>
         </div>
         <div class="stat-cell">
