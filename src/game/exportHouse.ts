@@ -130,45 +130,30 @@ export class ExportWagonActor {
   constructor(data: ExportHouseData, mats: BuildingMaterials) {
     this.exportId = data.id;
 
-    // Park cleanly in the Right-Hand Driving Lane outside the Global Export Hub
-    const ringR = data.ring === 'inner' ? RING_INNER : data.radius > 40 ? RING_OUTER : RING_MID;
-    const laneOffset = 0.56;
-    this.dockPos.set(Math.cos(data.angle) * (ringR + laneOffset), 0, Math.sin(data.angle) * (ringR + laneOffset));
-    this.dockYaw = -data.angle;
+    // Park 100% accurately inside BAY 1 of the Export Hub's own Side Freight Yard (local x = +6.35, z = +0.55)!
+    const hubRotY = data.customRotY ?? Math.atan2(-data.x, -data.z);
+    const cosY = Math.cos(hubRotY);
+    const sinY = Math.sin(hubRotY);
+    const toWorld = (lx: number, lz: number) => ({
+      x: data.x + lx * cosY + lz * sinY,
+      z: data.z - lx * sinY + lz * cosY
+    });
+
+    const bayPos = toWorld(6.35, 0.55);
+    this.dockPos.set(bayPos.x, 0, bayPos.z);
+    this.dockYaw = hubRotY;
     this.x = this.dockPos.x;
     this.z = this.dockPos.z;
     this.yaw = this.dockYaw;
 
-    // Smooth dedicated Right-Hand Lane route -> diagonal avenue -> outside city highway
-    let bestAve = AVENUE_ANGLES[0];
-    let bestDiff = Infinity;
-    for (const ave of AVENUE_ANGLES) {
-      const diff = Math.abs(wrapDelta(data.angle, ave));
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestAve = ave;
-      }
-    }
-    const delta = wrapDelta(data.angle, bestAve);
-    const ringLaneR = ringR + (delta >= 0 ? -laneOffset : laneOffset);
-    const arcSteps = Math.max(2, Math.ceil(Math.abs(delta) / 0.16));
-    for (let i = 1; i <= arcSteps; i++) {
-      const a = data.angle + (delta * i) / arcSteps;
-      this.roadWaypoints.push({ x: Math.cos(a) * ringLaneR, z: Math.sin(a) * ringLaneR });
-    }
-    const aveCos = Math.cos(bestAve);
-    const aveSin = Math.sin(bestAve);
-    const rLaneX = -aveSin * laneOffset;
-    const rLaneZ = aveCos * laneOffset;
-    if (ringR < RING_MID - 1) {
-      this.roadWaypoints.push({ x: aveCos * RING_MID + rLaneX, z: aveSin * RING_MID + rLaneZ });
-    }
-    if (ringR < RING_OUTER - 1) {
-      this.roadWaypoints.push({ x: aveCos * RING_OUTER + rLaneX, z: aveSin * RING_OUTER + rLaneZ });
-    }
-    this.roadWaypoints.push({ x: aveCos * 55.2 + rLaneX, z: aveSin * 55.2 + rLaneZ });
-    this.roadWaypoints.push({ x: aveCos * 68 + rLaneX, z: aveSin * 68 + rLaneZ });
-    this.roadWaypoints.push({ x: aveCos * 84 + rLaneX, z: aveSin * 84 + rLaneZ });
+    // Smooth departure straight forward out of Bay 1 -> highway exit beyond crater rim!
+    const pullOut = toWorld(6.35, 6.4);
+    const exitDirX = Math.cos(Math.atan2(pullOut.z, pullOut.x));
+    const exitDirZ = Math.sin(Math.atan2(pullOut.z, pullOut.x));
+    this.roadWaypoints.push(pullOut);
+    this.roadWaypoints.push({ x: pullOut.x + exitDirX * 18, z: pullOut.z + exitDirZ * 18 });
+    this.roadWaypoints.push({ x: pullOut.x + exitDirX * 42, z: pullOut.z + exitDirZ * 42 });
+    this.roadWaypoints.push({ x: pullOut.x + exitDirX * 68, z: pullOut.z + exitDirZ * 68 });
 
     this.buildModernElectricSemiTruck(mats);
     const gy = getTerrainHeight(this.x, this.z);
@@ -478,7 +463,7 @@ export class ExportHouseActor {
 
     const y = getTerrainHeight(data.x, data.z);
     this.group.position.set(data.x, y, data.z);
-    this.group.rotation.y = Math.atan2(-data.x, -data.z);
+    this.group.rotation.y = data.customRotY ?? Math.atan2(-data.x, -data.z);
     this.worldCenter.set(data.x, y + 1.7, data.z);
 
     this.windowMat = new THREE.MeshStandardMaterial({
@@ -720,6 +705,154 @@ export class ExportHouseActor {
       sWin.position.set(side * (bodyW / 2 + 0.03), floorY + 1.48, 0);
       this.shellGroup.add(sWin);
     }
+
+    // =========================================================================
+    // EXPANDED SIDE FREIGHT PARKING & LOGISTICS YARD (Right Flank: x = +4.45..+11.95)
+    // =========================================================================
+    const yardW = 7.6;
+    const yardD = 7.4;
+    const yardCX = bodyW / 2 + yardW / 2 + 0.1; // +8.3
+    const yardCZ = 0.2;
+    const yardAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.86, metalness: 0.06 });
+    const yardCurbMat = new THREE.MeshStandardMaterial({ color: 0xaab4be, roughness: 0.78 });
+    const lineWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe8f0f6, roughness: 0.55 });
+    const containerBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e5686, roughness: 0.48, metalness: 0.35 });
+    const containerOrangeMat = new THREE.MeshStandardMaterial({ color: 0xd46326, roughness: 0.48, metalness: 0.32 });
+    const redStripeMat = new THREE.MeshStandardMaterial({ color: 0xd93838, roughness: 0.45 });
+    const vanWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe6eef5, roughness: 0.3, metalness: 0.35 });
+    const vanGlassMat = new THREE.MeshStandardMaterial({ color: 0x132234, roughness: 0.12, metalness: 0.75 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.85 });
+
+    // Heavy-duty paved asphalt truck yard slab
+    const yardPad = new THREE.Mesh(new THREE.BoxGeometry(yardW, 0.1, yardD), yardAsphaltMat);
+    yardPad.position.set(yardCX, 0.05, yardCZ);
+    yardPad.receiveShadow = true;
+    this.shellGroup.add(yardPad);
+
+    // Raised concrete perimeter curbs (Back, Right, and short Left lip)
+    const backCurb = new THREE.Mesh(new THREE.BoxGeometry(yardW + 0.24, 0.18, 0.18), yardCurbMat);
+    backCurb.position.set(yardCX, 0.09, yardCZ - yardD / 2 - 0.04);
+    this.shellGroup.add(backCurb);
+    const rightCurb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, yardD + 0.18), yardCurbMat);
+    rightCurb.position.set(yardCX + yardW / 2 + 0.04, 0.09, yardCZ);
+    this.shellGroup.add(rightCurb);
+
+    // Painted Bay Divider Lines (BAY 1 Semi-Truck Dock at x=+6.35, BAY 2 Container Staging, BAY 3 Staff Vans)
+    for (const bx of [5.15, 7.55, 9.75, 11.75]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.014, 5.4), bx <= 7.6 ? this.forkliftYellowMat : lineWhiteMat);
+      line.position.set(bx, 0.106, yardCZ - 0.2);
+      this.shellGroup.add(line);
+    }
+    // Front Stop Line & Yellow Safety Hatched Loading Zone
+    const stopBar = new THREE.Mesh(new THREE.BoxGeometry(yardW - 0.6, 0.014, 0.14), this.forkliftYellowMat);
+    stopBar.position.set(yardCX, 0.106, yardCZ + yardD / 2 - 0.35);
+    this.shellGroup.add(stopBar);
+
+    // Overhead Yellow Steel Loading Gantry Crane spanning over Semi-Truck BAY 1 (x = 6.35)!
+    for (const gx of [5.12, 7.58]) {
+      for (const gz of [-1.45, 2.25]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.15, 0.16), this.forkliftYellowMat);
+        leg.position.set(gx, 1.62, gz);
+        leg.castShadow = true;
+        this.shellGroup.add(leg);
+      }
+      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 3.88), this.forkliftYellowMat);
+      sideRail.position.set(gx, 3.16, 0.4);
+      this.shellGroup.add(sideRail);
+    }
+    const bridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.24, 0.36), this.forkliftYellowMat);
+    bridgeBeam.position.set(6.35, 3.22, -0.35);
+    bridgeBeam.castShadow = true;
+    this.shellGroup.add(bridgeBeam);
+    const hoistBox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.26, 0.42), m.iron);
+    hoistBox.position.set(6.35, 2.98, -0.35);
+    this.shellGroup.add(hoistBox);
+
+    // Twin EV Freight Supercharger Pedestals with glowing cyan charge indicators beside BAY 1!
+    for (const cz of [-2.45, -1.65]) {
+      const charger = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.15, 0.34), m.darkCladding);
+      charger.position.set(4.82, 0.62, cz);
+      this.shellGroup.add(charger);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.18), this.cyanMat);
+      led.position.set(4.82, 0.96, cz);
+      this.shellGroup.add(led);
+    }
+
+    // Stacked Intermodal 20ft Shipping Containers in BAY 2 (Back-Center of Yard)
+    const cBlue = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.38, 3.1), containerBlueMat);
+    cBlue.position.set(8.65, 0.78, -1.45);
+    cBlue.castShadow = true;
+    this.shellGroup.add(cBlue);
+    const cOrange = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.38, 3.1), containerOrangeMat);
+    cOrange.position.set(8.65, 2.18, -1.45);
+    cOrange.castShadow = true;
+    this.shellGroup.add(cOrange);
+
+    // Outdoor Pallet Staging Deck & Safety Bollards in front of Containers
+    for (let p = 0; p < 3; p++) {
+      const pal = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.62), p === 1 ? this.coalCrateMat : this.crateWoodMat);
+      pal.position.set(8.1 + (p % 2) * 0.78, 0.33, 1.15 + Math.floor(p / 2) * 0.78);
+      pal.castShadow = true;
+      this.shellGroup.add(pal);
+    }
+    for (const bx of [4.85, 7.65, 9.8, 11.75]) {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.68, 8), this.forkliftYellowMat);
+      bollard.position.set(bx, 0.42, yardCZ + yardD / 2 - 0.15);
+      this.shellGroup.add(bollard);
+    }
+
+    // Automated Red/White Striped Security Boom Gate at Yard Entrance
+    const gateBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.88, 0.32), this.forkliftYellowMat);
+    gateBox.position.set(4.85, 0.48, 3.35);
+    this.shellGroup.add(gateBox);
+    const gateArm = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.07, 0.07), lineWhiteMat);
+    gateArm.position.set(6.05, 0.76, 3.35);
+    gateArm.rotation.z = 0.22; // Slightly raised welcoming trucks!
+    this.shellGroup.add(gateArm);
+    const gateRed = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.078, 0.078), redStripeMat);
+    gateRed.position.set(6.45, 0.85, 3.35);
+    gateRed.rotation.z = 0.22;
+    this.shellGroup.add(gateRed);
+
+    // 2 Parked Modern Electric Logistics Service Vans in BAY 3 (x = 10.75)
+    for (const vz of [-1.55, 1.25]) {
+      const van = new THREE.Group();
+      van.position.set(10.75, 0.1, vz);
+      van.rotation.y = Math.PI; // Nose facing outward
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.82, 2.08), vanWhiteMat);
+      body.position.set(0, 0.56, 0);
+      body.castShadow = true;
+      van.add(body);
+      const ws = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 0.18), vanGlassMat);
+      ws.position.set(0, 0.72, 0.98);
+      ws.rotation.x = -0.2;
+      van.add(ws);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.14, 1.92), this.amberMat);
+      stripe.position.set(0, 0.44, 0);
+      van.add(stripe);
+      for (const wx of [-0.52, 0.52]) {
+        for (const wz of [-0.62, 0.62]) {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 10), tireMat);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(wx, 0.19, wz);
+          van.add(w);
+        }
+      }
+      this.shellGroup.add(van);
+    }
+
+    // Tall Industrial LED Yard Floodlight Mast (Back-Right corner, emissive only — 0 extra PointLights!)
+    const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 4.4, 8), m.iron);
+    mastPole.position.set(11.75, 2.25, -3.15);
+    this.shellGroup.add(mastPole);
+    const floodHead = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.32), m.iron);
+    floodHead.position.set(11.55, 4.4, -2.95);
+    floodHead.rotation.y = -Math.PI * 0.25;
+    this.shellGroup.add(floodHead);
+    const floodLed = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.08), this.windowMat);
+    floodLed.position.set(11.46, 4.34, -2.86);
+    floodLed.rotation.y = -Math.PI * 0.25;
+    this.shellGroup.add(floodLed);
 
     // 3. REMOVABLE MODERN INDUSTRIAL WAREHOUSE ROOF (Skylight Strips + Solar Array + HVAC)
     const roofW = bodyW + 0.52;

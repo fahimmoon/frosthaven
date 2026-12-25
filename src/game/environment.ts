@@ -1316,8 +1316,10 @@ export class ArcticEnvironment {
   }
 
   /**
-   * Renders a Cities: Skylines-style user-drawn 2-lane modern asphalt road segment
-   * with raised concrete sidewalks on BOTH sides, yellow center dashes, crosswalk bars, and LED streetlamps!
+   * Renders a high-detail Cities: Skylines-style user-drawn 2-lane modern boulevard:
+   * - Textured charcoal-slate asphalt with polygonOffset (zero intersection Z-fighting!)
+   * - Crisp double-amber center divider, solid white outer shoulder lines, painted lane arrows & stop bars
+   * - Beveled raised concrete sidewalks with curbstone edging, storm drain grates, LED streetlamps & planters
    */
   addCustomRoadMesh(seg: CustomRoadSegment): void {
     if (this.builtCustomRoads.has(seg.id)) return;
@@ -1332,22 +1334,43 @@ export class ArcticEnvironment {
 
     const asphaltMat = new THREE.MeshStandardMaterial({
       map: this.textures.asphalt,
-      color: 0x262c34,
-      roughness: 0.84,
-      metalness: 0.08
+      color: 0x343b45,
+      roughness: 0.86,
+      metalness: 0.06,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const hubAsphaltMat = new THREE.MeshStandardMaterial({
+      map: this.textures.asphalt,
+      color: 0x343b45,
+      roughness: 0.86,
+      metalness: 0.06,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
     });
     const sidewalkMat = new THREE.MeshStandardMaterial({
       map: this.textures.concrete,
-      color: 0xaab4be,
-      roughness: 0.78
+      color: 0xb6c0ca,
+      roughness: 0.76
+    });
+    const curbStoneMat = new THREE.MeshStandardMaterial({
+      color: 0x8f9aa6,
+      roughness: 0.72
+    });
+    const drainMat = new THREE.MeshStandardMaterial({
+      color: 0x1e242c,
+      roughness: 0.5,
+      metalness: 0.65
     });
     const dashMat = new THREE.MeshStandardMaterial({
-      color: 0xe8b648,
-      roughness: 0.55
+      color: 0xf0be4a,
+      roughness: 0.52
     });
     const stripeMat = new THREE.MeshStandardMaterial({
-      color: 0xe6eef6,
-      roughness: 0.58
+      color: 0xeaf2f8,
+      roughness: 0.55
     });
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x262e38, roughness: 0.36, metalness: 0.78 });
     const glowMat = new THREE.MeshStandardMaterial({
@@ -1359,69 +1382,96 @@ export class ArcticEnvironment {
     g.position.set(mx, my, mz);
     g.rotation.y = yaw;
 
-    // 2-lane modern boulevard carriageway (2.60 m wide) + seamless rounded intersection hubs!
-    const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.056, len + 0.4), asphaltMat);
-    roadMesh.position.y = 0.042;
+    // 1. 2-lane modern boulevard carriageway (2.80 m wide) + seamless rounded intersection hubs
+    const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.052, len + 0.25), asphaltMat);
+    roadMesh.position.y = 0.04;
     roadMesh.receiveShadow = true;
     g.add(roadMesh);
 
     for (const ez of [-len * 0.5, len * 0.5]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.058, 18), asphaltMat);
-      cap.position.set(0, 0.043, ez);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.41, 1.41, 0.056, 20), hubAsphaltMat);
+      cap.position.set(0, 0.042, ez);
       cap.receiveShadow = true;
       g.add(cap);
       // Curved concrete sidewalk corner apron blending junctions seamlessly at any angle!
-      const swHub = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.28, 0.048, 18), sidewalkMat);
-      swHub.position.set(0, 0.028, ez);
+      const swHub = new THREE.Mesh(new THREE.CylinderGeometry(2.36, 2.4, 0.044, 20), sidewalkMat);
+      swHub.position.set(0, 0.024, ez);
       swHub.receiveShadow = true;
       g.add(swHub);
     }
 
-    // Raised beveled concrete sidewalks on BOTH sides (0.95 m wide each) + crisp white outer lane edge lines
+    // 2. Raised beveled concrete sidewalks (0.96 m wide) + stone curb edge + crisp white shoulder lines
     for (const side of [-1, 1]) {
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, len), sidewalkMat);
-      sw.position.set(side * 1.775, 0.056, 0);
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.088, len), sidewalkMat);
+      sw.position.set(side * 1.88, 0.056, 0);
       sw.receiveShadow = true;
       g.add(sw);
-      const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.014, len - 0.8), stripeMat);
-      edgeLine.position.set(side * 1.18, 0.074, 0);
+
+      // Inner curbstone bevel along the asphalt gutter
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.098, len), curbStoneMat);
+      curb.position.set(side * 1.43, 0.06, 0);
+      curb.receiveShadow = true;
+      g.add(curb);
+
+      // Crisp white outer lane shoulder line
+      const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.012, Math.max(0.4, len - 1.6)), stripeMat);
+      edgeLine.position.set(side * 1.24, 0.072, 0);
       g.add(edgeLine);
     }
 
-    // Dashed golden-amber center lane divider
-    const dashCount = Math.max(1, Math.floor(len / 2.4));
+    // 3. Dashed golden-amber center lane divider
+    const dashCount = Math.max(1, Math.floor((len - 1.6) / 2.2));
     for (let i = 0; i < dashCount; i++) {
-      const dz = -len * 0.5 + (i + 0.5) * (len / dashCount);
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 1.15), dashMat);
-      dash.position.set(0, 0.075, dz);
+      const dz = -(len - 1.6) * 0.5 + (i + 0.5) * ((len - 1.6) / dashCount);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 1.08), dashMat);
+      dash.position.set(0, 0.073, dz);
       g.add(dash);
     }
 
-    // Crisp white zebra crosswalk bars at both junctions
-    for (const ez of [-len * 0.5 + 0.85, len * 0.5 - 0.85]) {
-      for (const ox of [-0.84, -0.28, 0.28, 0.84]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.62), stripeMat);
-        bar.position.set(ox, 0.076, ez);
+    // 4. Crisp white zebra crosswalk bars + painted stop bars at both junctions
+    for (const endSign of [-1, 1]) {
+      const ez = endSign * (len * 0.5 - 0.85);
+      for (const ox of [-0.9, -0.3, 0.3, 0.9]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.56), stripeMat);
+        bar.position.set(ox, 0.074, ez);
         g.add(bar);
+      }
+      // Solid white stop line before crosswalk in the right-hand approach lane
+      if (len > 4.2) {
+        const stopLine = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.012, 0.14), stripeMat);
+        stopLine.position.set(endSign * -0.64, 0.074, ez - endSign * 0.52);
+        g.add(stopLine);
       }
     }
 
-    // Modern cantilevered LED streetlamps & boulevard planters every ~9m along the sidewalk
+    // 5. Storm drain grates & painted lane directional arrows on longer boulevards
+    if (len >= 9.0) {
+      for (const side of [-1, 1]) {
+        const drain = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.42), drainMat);
+        drain.position.set(side * 1.26, 0.071, side * 1.6);
+        g.add(drain);
+        // Subtle painted forward lane arrow
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 0.72), stripeMat);
+        shaft.position.set(side * 0.68, 0.073, 0);
+        g.add(shaft);
+      }
+    }
+
+    // 6. Modern cantilevered LED streetlamps & boulevard evergreen planters every ~10m
     const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
-    const lampCount = Math.max(1, Math.floor(len / 9.5));
+    const lampCount = Math.max(1, Math.floor(len / 10.5));
     for (let i = 0; i < lampCount; i++) {
       const lz = -len * 0.5 + (i + 0.5) * (len / lampCount);
       const side = i % 2 === 0 ? 1 : -1;
       const lamp = this.createLanternPost(steelMat, glowMat, false);
-      lamp.position.set(side * 2.02, 0.08, lz);
+      lamp.position.set(side * 2.14, 0.08, lz);
       lamp.rotation.y = side > 0 ? Math.PI : 0;
       g.add(lamp);
-      // Matching modern evergreen planter opposite the streetlamp
-      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.46), sidewalkMat);
-      planter.position.set(-side * 2.02, 0.2, lz);
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.44), sidewalkMat);
+      planter.position.set(-side * 2.14, 0.19, lz);
       g.add(planter);
-      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 0), bushMat);
-      bush.position.set(-side * 2.02, 0.46, lz);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.19, 0), bushMat);
+      bush.position.set(-side * 2.14, 0.44, lz);
       g.add(bush);
     }
 
@@ -1429,42 +1479,46 @@ export class ArcticEnvironment {
   }
 
   /**
-   * Connects a freely placed house cleanly to its nearest custom road or ring road with a paved driveway!
+   * Connects a freely placed building cleanly to its nearest road's outer curb (zero Z-fighting!).
    */
   addFreeHouseDriveway(hx: number, hz: number, roadPt: { x: number; z: number }): void {
     const dx = roadPt.x - hx;
     const dz = roadPt.z - hz;
     const dist = Math.hypot(dx, dz);
-    if (dist < 2.2) return;
+    if (dist < 2.8 || dist > 17.5) return;
     const ux = dx / dist;
     const uz = dz / dist;
-    const startX = hx + ux * 2.5;
-    const startZ = hz + uz * 2.5;
-    const len = Math.max(0.8, dist - 2.6);
-    const mx = (startX + roadPt.x) * 0.5;
-    const mz = (startZ + roadPt.z) * 0.5;
+    const startX = hx + ux * 2.4;
+    const startZ = hz + uz * 2.4;
+    // Stop cleanly at the road's outer curb edge (1.42m from centerline) so it NEVER overlaps road asphalt!
+    const endX = roadPt.x - ux * 1.42;
+    const endZ = roadPt.z - uz * 1.42;
+    const len = Math.hypot(endX - startX, endZ - startZ);
+    if (len < 0.45) return;
+    const mx = (startX + endX) * 0.5;
+    const mz = (startZ + endZ) * 0.5;
     const yaw = Math.atan2(dx, dz);
 
     const asphaltMat = new THREE.MeshStandardMaterial({
       map: this.textures.asphalt,
-      color: 0x303741,
-      roughness: 0.84
+      color: 0x3b434e,
+      roughness: 0.85
     });
     const curbMat = new THREE.MeshStandardMaterial({
       map: this.textures.concrete,
-      color: 0xaab4be,
+      color: 0xb0bac4,
       roughness: 0.78
     });
     const dg = new THREE.Group();
     dg.position.set(mx, getTerrainHeight(mx, mz), mz);
     dg.rotation.y = yaw;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.055, len), asphaltMat);
-    pad.position.y = 0.038;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.044, len), asphaltMat);
+    pad.position.y = 0.032;
     pad.receiveShadow = true;
     dg.add(pad);
     for (const s of [-1, 1]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, len), curbMat);
-      curb.position.set(s * 0.84, 0.048, 0);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.066, len), curbMat);
+      curb.position.set(s * 0.86, 0.042, 0);
       dg.add(curb);
     }
     this.walkwayGroup.add(dg);

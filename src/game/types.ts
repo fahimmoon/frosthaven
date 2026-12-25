@@ -1346,6 +1346,7 @@ export interface ExportHouseData {
   interiorTemp: number;
   warmthBand: WarmthBand;
   buildProgress: number;
+  customRotY?: number;
 }
 
 export type SawmillUpgradeKey = 'sawbench' | 'splitter' | 'storage' | 'hearth' | 'exterior';

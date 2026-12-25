@@ -3360,10 +3360,10 @@ export class SettlementSimulation {
       const sx = x1 + (x2 - x1) * t;
       const sz = z1 + (z2 - z1) * t;
       const r = Math.hypot(sx, sz);
-      if (r < 7.8) return { valid: false, reason: 'Blocked by City Center plaza', length };
-      if (r > 58.8) return { valid: false, reason: 'Outside crater basin', length };
+      if (r < 7.6) return { valid: false, reason: 'Blocked by City Center plaza', length };
+      if (r > 78.5) return { valid: false, reason: 'Outside crater basin', length };
       for (const b of buildings) {
-        if (Math.hypot(sx - b.x, sz - b.z) < b.r + 1.45) {
+        if (Math.hypot(sx - b.x, sz - b.z) < b.r + 1.05) {
           return { valid: false, reason: 'Overlaps existing building', length };
         }
       }
@@ -3395,9 +3395,9 @@ export class SettlementSimulation {
   }
 
   /**
-   * Real-time pre-detection validator for placing ANY building or house freely along user-drawn roads!
-   * Auto-orients toward the nearest user-drawn road (or City Center) and guarantees ZERO overlap
-   * with City Center, crater rim, any user-drawn road/sidewalk, or any existing building!
+   * Unrestricted freeform placement validator for ANY building or house across the entire basin!
+   * Auto-orients toward the nearest user-drawn road (when within 18m) or City Center,
+   * with minimal footprint clearance so you can pack districts as freely as you want.
    */
   validateFreeBuildingPlacement(
     x: number,
@@ -3411,10 +3411,10 @@ export class SettlementSimulation {
     rotY: number;
     nearestRoadPt: { x: number; z: number } | null;
   } {
-    const clearR = Math.max(width, depth) * 0.5 + 0.55;
+    const clearR = Math.max(width, depth) * 0.44;
     const r = Math.hypot(x, z);
 
-    // Find nearest user-drawn custom road so the building automatically faces the street!
+    // Find nearest user-drawn custom road so nearby buildings automatically face the street!
     let bestDist = Infinity;
     let nearestRoadPt: { x: number; z: number } | null = null;
     for (const rd of this.customRoads) {
@@ -3425,25 +3425,26 @@ export class SettlementSimulation {
       }
     }
 
-    const rotY = nearestRoadPt
-      ? Math.atan2(nearestRoadPt.x - x, nearestRoadPt.z - z)
+    const snappedRoad = nearestRoadPt && bestDist <= 18.0 ? nearestRoadPt : null;
+    const rotY = snappedRoad
+      ? Math.atan2(snappedRoad.x - x, snappedRoad.z - z)
       : Math.atan2(-x, -z);
 
-    if (r < 10.6) return { valid: false, reason: 'Too close to City Center plaza', rotY, nearestRoadPt };
-    if (r > 57.5) return { valid: false, reason: 'Outside crater basin', rotY, nearestRoadPt };
+    if (r < 8.4) return { valid: false, reason: 'Too close to City Center core', rotY, nearestRoadPt: snappedRoad };
+    if (r > 78.0) return { valid: false, reason: 'Outside crater rim', rotY, nearestRoadPt: snappedRoad };
 
-    // Check clearance against all User-Drawn Custom Roads (2.25m half-width including raised sidewalks)
+    // Only block if directly sitting on top of road asphalt
     for (const rd of this.customRoads) {
       const res = this.distPointToSegment(x, z, rd.x1, rd.z1, rd.x2, rd.z2);
-      if (res.dist < 2.25 + depth * 0.5 + 0.35) {
-        return { valid: false, reason: 'Overlaps road or sidewalk', rotY, nearestRoadPt };
+      if (res.dist < 1.85 + depth * 0.42) {
+        return { valid: false, reason: 'Overlaps road asphalt', rotY, nearestRoadPt: snappedRoad };
       }
     }
 
-    // Check clearance against ALL existing buildings
+    // Minimal building-to-building overlap check (allows tight urban blocks with zero space restriction!)
     for (const b of this.getAllBuildingObstacles()) {
-      if (Math.hypot(x - b.x, z - b.z) < b.r + clearR - 0.35) {
-        return { valid: false, reason: 'Overlaps existing building', rotY, nearestRoadPt };
+      if (Math.hypot(x - b.x, z - b.z) < b.r * 0.72 + clearR) {
+        return { valid: false, reason: 'Overlaps existing building', rotY, nearestRoadPt: snappedRoad };
       }
     }
 
@@ -3451,7 +3452,7 @@ export class SettlementSimulation {
       valid: true,
       reason: `Click to build ${label}`,
       rotY,
-      nearestRoadPt
+      nearestRoadPt: snappedRoad
     };
   }
 

@@ -1210,7 +1210,7 @@ canvas.addEventListener('pointerup', (ev) => {
       if (b) { builtId = b.id; selType = { type: 'carpentry', id: b.id }; }
     } else if (buildMode === 'export') {
       const b = sim.establishExportHouseOnPlot(plotId);
-      if (b) { builtId = b.id; selType = { type: 'export', id: b.id }; }
+      if (b) { b.customRotY = check.rotY; builtId = b.id; selType = { type: 'export', id: b.id }; }
     } else if (buildMode === 'hospital') {
       const b = sim.establishHospitalOnPlot(plotId);
       if (b) { builtId = b.id; selType = { type: 'hospital', id: b.id }; }
@@ -4859,7 +4859,7 @@ function animate(): void {
     chimneyPoints
   );
 
-  placementViz.update(buildMode !== null, sim.plots, hoveredPlotId, elapsed);
+  placementViz.group.visible = false;
   citizenMgr.update(
     simDt,
     elapsed,
