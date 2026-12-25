@@ -388,6 +388,7 @@ const wildlifeMgr = new WildlifeManager(10);
 scene.add(wildlifeMgr.group);
 
 const placementViz = new PlacementVisualizer(sim.plots);
+placementViz.group.visible = false; // Cities: Skylines freeform 3D Ghost Pre-Detection replaces fixed ring dots!
 scene.add(placementViz.group);
 
 const citizenMgr = new CitizenManager();
@@ -407,12 +408,13 @@ function syncDormActorsAndEnvironment(): void {
   for (const rd of sim.customRoads) {
     env.addCustomRoadMesh(rd);
   }
+  citizenMgr.setCustomRoads(sim.customRoads);
   for (const lodge of sim.hunterLodges) {
     if (!hunterActors.has(lodge.id)) {
       const actor = new HunterLodgeActor(lodge, buildingMats);
       hunterActors.set(lodge.id, actor);
       hunterGroup.add(actor.group);
-      env.ensureDormWalkway(lodge, 'shop');
+      if (!lodge.plotId.startsWith('free-')) env.ensureDormWalkway(lodge, 'shop');
     }
   }
   for (const ch of sim.cookhouses) {
@@ -420,7 +422,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CookhouseActor(ch, buildingMats, sim.citizens);
       cookhouseActors.set(ch.id, actor);
       cookhouseGroup.add(actor.group);
-      env.ensureDormWalkway(ch, 'shop');
+      if (!ch.plotId.startsWith('free-')) env.ensureDormWalkway(ch, 'shop');
     }
   }
   for (const sm of sim.sawmills) {
@@ -428,7 +430,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new SawmillActor(sm, buildingMats, sim.getSawmillAssignedWorkers(sm.id).length);
       sawmillActors.set(sm.id, actor);
       sawmillGroup.add(actor.group);
-      env.ensureDormWalkway(sm, 'industrial');
+      if (!sm.plotId.startsWith('free-')) env.ensureDormWalkway(sm, 'industrial');
     }
   }
   for (const cp of sim.carpentries) {
@@ -436,7 +438,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CarpentryActor(cp, buildingMats, sim.getCarpentryAssignedWorkers(cp.id).length);
       carpentryActors.set(cp.id, actor);
       carpentryGroup.add(actor.group);
-      env.ensureDormWalkway(cp, 'industrial');
+      if (!cp.plotId.startsWith('free-')) env.ensureDormWalkway(cp, 'industrial');
     }
   }
   for (const eh of sim.exportHouses) {
@@ -447,7 +449,7 @@ function syncDormActorsAndEnvironment(): void {
       const wagon = new ExportWagonActor(eh, buildingMats);
       exportWagons.set(eh.id, wagon);
       wagonGroup.add(wagon.group);
-      env.ensureDormWalkway(eh, 'industrial');
+      if (!eh.plotId.startsWith('free-')) env.ensureDormWalkway(eh, 'industrial');
     }
   }
   for (const h of sim.hospitals) {
@@ -455,7 +457,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new HospitalActor(h, buildingMats);
       hospitalActors.set(h.id, actor);
       hospitalGroup.add(actor.group);
-      env.ensureDormWalkway(h, 'civic');
+      if (!h.plotId.startsWith('free-')) env.ensureDormWalkway(h, 'civic');
     }
   }
   for (const cm of sim.coalMines) {
@@ -463,7 +465,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CoalMineActor(cm, buildingMats);
       coalMineActors.set(cm.id, actor);
       coalMineGroup.add(actor.group);
-      env.ensureDormWalkway(cm, 'industrial');
+      if (!cm.plotId.startsWith('free-')) env.ensureDormWalkway(cm, 'industrial');
     }
   }
   for (const cr of sim.coalRefineries) {
@@ -471,7 +473,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new CoalRefineryActor(cr, buildingMats);
       coalRefineryActors.set(cr.id, actor);
       coalRefineryGroup.add(actor.group);
-      env.ensureDormWalkway(cr, 'industrial');
+      if (!cr.plotId.startsWith('free-')) env.ensureDormWalkway(cr, 'industrial');
     }
   }
   for (const ac of sim.armyCamps) {
@@ -479,7 +481,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new ArmyCampActor(ac, buildingMats);
       armyCampActors.set(ac.id, actor);
       armyCampGroup.add(actor.group);
-      env.ensureDormWalkway(ac, 'police');
+      if (!ac.plotId.startsWith('free-')) env.ensureDormWalkway(ac, 'police');
     }
   }
   syncPatrolRiders();
@@ -488,7 +490,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new PrisonActor(pr, buildingMats);
       prisonActors.set(pr.id, actor);
       prisonGroup.add(actor.group);
-      env.ensureDormWalkway(pr, 'civic');
+      if (!pr.plotId.startsWith('free-')) env.ensureDormWalkway(pr, 'civic');
     }
   }
   for (const gh of sim.greenhouses) {
@@ -496,7 +498,7 @@ function syncDormActorsAndEnvironment(): void {
       const actor = new GreenhouseActor(gh, buildingMats);
       greenhouseActors.set(gh.id, actor);
       greenhouseGroup.add(actor.group);
-      env.ensureDormWalkway(gh, 'civic');
+      if (!gh.plotId.startsWith('free-')) env.ensureDormWalkway(gh, 'civic');
     }
   }
   dormGroup.updateMatrixWorld(true);
@@ -612,31 +614,31 @@ function setBuildMode(
   elHouseStyleBar.style.display = mode === 'dorm' ? 'inline-flex' : 'none';
   if (mode === 'dorm') {
     const sp = HOUSE_STYLES[selectedHouseStyle];
-    elModeBannerText.textContent = `${sp.label} (${sp.subtitle} · ${sp.woodCost}W) · Tap plot or along any road`;
+    elModeBannerText.textContent = `${sp.label} (${sp.subtitle} · ${sp.woodCost}W) · Place anywhere along a road`;
   } else if (mode === 'road') {
-    elModeBannerText.textContent = 'Road builder · Click ground or road to start a 2-lane road (Esc to stop)';
+    elModeBannerText.textContent = 'Road builder · Click ground or road to draw a 2-lane boulevard (Esc to stop)';
   } else if (mode === 'hunter') {
-    elModeBannerText.textContent = 'Tap a radial plot · Market shop (30 wood)';
+    elModeBannerText.textContent = 'Place along any road · Market shop (30 wood)';
   } else if (mode === 'cookhouse') {
-    elModeBannerText.textContent = 'Tap a radial plot · Burger King (35 wood)';
+    elModeBannerText.textContent = 'Place along any road · Burger King (35 wood)';
   } else if (mode === 'sawmill') {
-    elModeBannerText.textContent = 'Tap a radial plot · Medical Store (28 wood)';
+    elModeBannerText.textContent = 'Place along any road · Medical Store (28 wood)';
   } else if (mode === 'carpentry') {
-    elModeBannerText.textContent = 'Tap a radial plot · City Bank (32 wood)';
+    elModeBannerText.textContent = 'Place along any road · City Bank (32 wood)';
   } else if (mode === 'export') {
-    elModeBannerText.textContent = 'Tap a radial plot · Export depot (36 wood)';
+    elModeBannerText.textContent = 'Place along any road · Export Hub (36 wood)';
   } else if (mode === 'hospital') {
-    elModeBannerText.textContent = 'Tap a radial plot · Hospital (42 wood)';
+    elModeBannerText.textContent = 'Place along any road · City Hospital (42 wood)';
   } else if (mode === 'coalmine') {
-    elModeBannerText.textContent = 'Tap a radial plot · Coal mine (34 wood)';
+    elModeBannerText.textContent = 'Place along any road · Coal Mine (34 wood)';
   } else if (mode === 'refinery') {
-    elModeBannerText.textContent = 'Tap a radial plot · Coal refinery (38 wood)';
+    elModeBannerText.textContent = 'Place along any road · Coal Refinery (38 wood)';
   } else if (mode === 'army') {
-    elModeBannerText.textContent = 'Tap a radial plot · Police station (40 wood)';
+    elModeBannerText.textContent = 'Place along any road · Police HQ (40 wood)';
   } else if (mode === 'prison') {
-    elModeBannerText.textContent = 'Tap a radial plot · Prison (36 wood)';
+    elModeBannerText.textContent = 'Place along any road · City Prison (36 wood)';
   } else if (mode === 'greenhouse') {
-    elModeBannerText.textContent = 'Tap a radial plot · Greenhouse (38 wood)';
+    elModeBannerText.textContent = 'Place along any road · Greenhouse (38 wood)';
   }
   updateHeatOverlayVisibility();
   if (mode !== null) {
@@ -872,55 +874,55 @@ canvas.addEventListener('pointermove', (ev) => {
 
   if (buildMode) {
     hideTooltip();
+    const groundHits = raycaster.intersectObject(env.terrainMesh, false);
+    if (groundHits.length === 0) return;
+    const pt = groundHits[0].point;
+
     if (buildMode === 'road') {
-      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
-      if (groundHits.length > 0) {
-        const pt = groundHits[0].point;
-        const snapped = sim.snapRoadPoint(pt.x, pt.z);
-        if (roadDrawStart) {
-          const check = sim.validateCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
-          env.updateRoadPreview(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z, check.valid);
-          elModeBannerText.textContent = `Road · ${check.reason}`;
-          canvas.classList.toggle('pointer', check.valid);
-        } else {
-          env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
-          elModeBannerText.textContent = snapped.snapped
-            ? 'Road · Snapped to road node — click to start drawing'
-            : 'Road · Click anywhere on ground to start drawing a 2-lane road';
-          canvas.classList.add('pointer');
-        }
+      const snapped = sim.snapRoadPoint(pt.x, pt.z);
+      if (roadDrawStart) {
+        const check = sim.validateCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
+        env.updateRoadPreview(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z, check.valid);
+        elModeBannerText.textContent = `Road · ${check.reason}`;
+        canvas.classList.toggle('pointer', check.valid);
+      } else {
+        env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
+        elModeBannerText.textContent = snapped.snapped
+          ? 'Road · Snapped to road/plaza — click to start drawing'
+          : 'Road · Click anywhere on ground to start drawing a 2-lane road';
+        canvas.classList.add('pointer');
       }
       return;
     }
 
-    const plotTargets = Array.from(placementViz.plotMeshes.values()).filter((m) => m.visible);
-    const hits = raycaster.intersectObjects(plotTargets, false);
-    hoveredPlotId = hits.length > 0 ? (hits[0].object.userData.plotId as string) : null;
-
     if (buildMode === 'dorm') {
       const sp = HOUSE_STYLES[selectedHouseStyle];
-      if (hoveredPlotId) {
-        const plot = sim.plots.find((p) => p.id === hoveredPlotId);
-        if (plot) {
-          env.updateHousePreview(plot.x, plot.z, Math.atan2(-plot.x, -plot.z), sp.width, sp.depth, true, null);
-          elModeBannerText.textContent = `${sp.label} · Click radial plot to build (${sp.woodCost}W)`;
-          canvas.classList.add('pointer');
-          return;
-        }
-      }
-      // Live freeform Cities: Skylines pre-detection anywhere alongside roads!
-      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
-      if (groundHits.length > 0) {
-        const pt = groundHits[0].point;
-        const check = sim.validateFreeHousePlacement(pt.x, pt.z, selectedHouseStyle);
-        env.updateHousePreview(pt.x, pt.z, check.rotY, sp.width, sp.depth, check.valid, check.nearestRoadPt);
-        elModeBannerText.textContent = `${sp.label} · ${check.reason}`;
-        canvas.classList.toggle('pointer', check.valid);
-        return;
-      }
+      const check = sim.validateFreeHousePlacement(pt.x, pt.z, selectedHouseStyle);
+      env.updateHousePreview(pt.x, pt.z, check.rotY, sp.width, sp.depth, check.valid, check.nearestRoadPt);
+      elModeBannerText.textContent = `${sp.label} · ${check.reason}`;
+      canvas.classList.toggle('pointer', check.valid);
+      return;
     }
 
-    canvas.classList.toggle('pointer', hoveredPlotId !== null);
+    // Live 3D Pre-Detection Ghost Preview for ALL civic, commercial & industrial buildings!
+    const dims: Record<string, { w: number; d: number; label: string }> = {
+      hunter: { w: 7.1, d: 5.1, label: 'Market Shop' },
+      cookhouse: { w: 7.2, d: 5.2, label: 'Burger King' },
+      sawmill: { w: 7.2, d: 5.2, label: 'Medical Store' },
+      carpentry: { w: 7.2, d: 5.2, label: 'City Bank' },
+      export: { w: 8.8, d: 6.2, label: 'Global Export Hub' },
+      hospital: { w: 8.2, d: 5.8, label: 'City Hospital' },
+      coalmine: { w: 7.0, d: 5.0, label: 'Coal Mine' },
+      refinery: { w: 7.0, d: 5.0, label: 'Coal Refinery' },
+      army: { w: 7.2, d: 5.2, label: 'Police Station' },
+      prison: { w: 7.2, d: 5.2, label: 'City Prison' },
+      greenhouse: { w: 7.4, d: 5.4, label: 'Greenhouse' }
+    };
+    const spec = dims[buildMode] ?? { w: 7.2, d: 5.2, label: buildMode };
+    const check = sim.validateFreeBuildingPlacement(pt.x, pt.z, spec.w, spec.d, spec.label);
+    env.updateHousePreview(pt.x, pt.z, check.rotY, spec.w, spec.d, check.valid, check.nearestRoadPt);
+    elModeBannerText.textContent = `${spec.label} · ${check.reason}`;
+    canvas.classList.toggle('pointer', check.valid);
     return;
   }
 
@@ -1135,132 +1137,122 @@ canvas.addEventListener('pointerup', (ev) => {
   raycaster.setFromCamera(pointerNDC, camera);
 
   if (buildMode !== null) {
+    const groundHits = raycaster.intersectObject(env.terrainMesh, false);
+    if (groundHits.length === 0) return;
+    const pt = groundHits[0].point;
+
     if (buildMode === 'road') {
-      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
-      if (groundHits.length > 0) {
-        const pt = groundHits[0].point;
-        const snapped = sim.snapRoadPoint(pt.x, pt.z);
-        if (!roadDrawStart) {
-          roadDrawStart = { x: snapped.x, z: snapped.z };
-          env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
-          elModeBannerText.textContent = 'Road · Move cursor to set direction & length, then click to build!';
-        } else {
-          const seg = sim.addCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
-          if (seg) {
-            env.addCustomRoadMesh(seg);
-            roadDrawStart = { x: seg.x2, z: seg.z2 };
-            env.updateRoadPreview(seg.x2, seg.z2, null, null, true);
-          }
+      const snapped = sim.snapRoadPoint(pt.x, pt.z);
+      if (!roadDrawStart) {
+        roadDrawStart = { x: snapped.x, z: snapped.z };
+        env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
+        elModeBannerText.textContent = 'Road · Move cursor to set direction & length, then click to build!';
+      } else {
+        const seg = sim.addCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
+        if (seg) {
+          env.addCustomRoadMesh(seg);
+          roadDrawStart = { x: seg.x2, z: seg.z2 };
+          env.updateRoadPreview(seg.x2, seg.z2, null, null, true);
         }
       }
       return;
     }
 
-    const plotTargets = Array.from(placementViz.plotMeshes.values()).filter((m) => m.visible);
-    const hits = raycaster.intersectObjects(plotTargets, false);
-    if (hits.length > 0) {
-      const plotId = hits[0].object.userData.plotId as string;
-      if (buildMode === 'dorm') {
-        const built = sim.establishDormOnPlot(plotId, selectedHouseStyle);
-        if (built) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'dorm', id: built.id });
+    if (buildMode === 'dorm') {
+      const check = sim.validateFreeHousePlacement(pt.x, pt.z, selectedHouseStyle);
+      const built = sim.establishFreeHouse(pt.x, pt.z, selectedHouseStyle);
+      if (built) {
+        if (check.nearestRoadPt) {
+          env.addFreeHouseDriveway(built.x, built.z, check.nearestRoadPt);
         }
-      } else if (buildMode === 'hunter') {
-        const builtLodge = sim.establishHunterLodgeOnPlot(plotId);
-        if (builtLodge) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'hunter', id: builtLodge.id });
-        }
-      } else if (buildMode === 'cookhouse') {
-        const builtCh = sim.establishCookhouseOnPlot(plotId);
-        if (builtCh) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'cookhouse', id: builtCh.id });
-        }
-      } else if (buildMode === 'sawmill') {
-        const builtSm = sim.establishSawmillOnPlot(plotId);
-        if (builtSm) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'sawmill', id: builtSm.id });
-        }
-      } else if (buildMode === 'carpentry') {
-        const builtCp = sim.establishCarpentryOnPlot(plotId);
-        if (builtCp) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'carpentry', id: builtCp.id });
-        }
-      } else if (buildMode === 'export') {
-        const builtEh = sim.establishExportHouseOnPlot(plotId);
-        if (builtEh) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'export', id: builtEh.id });
-        }
-      } else if (buildMode === 'hospital') {
-        const builtH = sim.establishHospitalOnPlot(plotId);
-        if (builtH) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'hospital', id: builtH.id });
-        }
-      } else if (buildMode === 'coalmine') {
-        const builtCm = sim.establishCoalMineOnPlot(plotId);
-        if (builtCm) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'coalmine', id: builtCm.id });
-        }
-      } else if (buildMode === 'refinery') {
-        const builtCr = sim.establishCoalRefineryOnPlot(plotId);
-        if (builtCr) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'refinery', id: builtCr.id });
-        }
-      } else if (buildMode === 'army') {
-        const builtAc = sim.establishArmyCampOnPlot(plotId);
-        if (builtAc) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'army', id: builtAc.id });
-        }
-      } else if (buildMode === 'prison') {
-        const builtPr = sim.establishPrisonOnPlot(plotId);
-        if (builtPr) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'prison', id: builtPr.id });
-        }
-      } else if (buildMode === 'greenhouse') {
-        const builtGh = sim.establishGreenhouseOnPlot(plotId);
-        if (builtGh) {
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'greenhouse', id: builtGh.id });
-        }
+        syncDormActorsAndEnvironment();
+        setBuildMode(null);
+        setSelection({ type: 'dorm', id: built.id });
       }
-    } else if (buildMode === 'dorm') {
-      // Freeform Cities: Skylines house placement anywhere alongside custom or ring roads!
-      const groundHits = raycaster.intersectObject(env.terrainMesh, false);
-      if (groundHits.length > 0) {
-        const pt = groundHits[0].point;
-        const check = sim.validateFreeHousePlacement(pt.x, pt.z, selectedHouseStyle);
-        const built = sim.establishFreeHouse(pt.x, pt.z, selectedHouseStyle);
-        if (built) {
-          if (check.nearestRoadPt) {
-            env.addFreeHouseDriveway(built.x, built.z, check.nearestRoadPt);
-          }
-          syncDormActorsAndEnvironment();
-          setBuildMode(null);
-          setSelection({ type: 'dorm', id: built.id });
-        }
+      return;
+    }
+
+    // Freeform placement for ALL other buildings cleanly aligned with user-drawn roads!
+    const dims: Record<string, { w: number; d: number; label: string }> = {
+      hunter: { w: 7.1, d: 5.1, label: 'Market Shop' },
+      cookhouse: { w: 7.2, d: 5.2, label: 'Burger King' },
+      sawmill: { w: 7.2, d: 5.2, label: 'Medical Store' },
+      carpentry: { w: 7.2, d: 5.2, label: 'City Bank' },
+      export: { w: 8.8, d: 6.2, label: 'Global Export Hub' },
+      hospital: { w: 8.2, d: 5.8, label: 'City Hospital' },
+      coalmine: { w: 7.0, d: 5.0, label: 'Coal Mine' },
+      refinery: { w: 7.0, d: 5.0, label: 'Coal Refinery' },
+      army: { w: 7.2, d: 5.2, label: 'Police Station' },
+      prison: { w: 7.2, d: 5.2, label: 'City Prison' },
+      greenhouse: { w: 7.4, d: 5.4, label: 'Greenhouse' }
+    };
+    const spec = dims[buildMode] ?? { w: 7.2, d: 5.2, label: buildMode };
+    const check = sim.validateFreeBuildingPlacement(pt.x, pt.z, spec.w, spec.d, spec.label);
+    if (!check.valid) {
+      pushToast({ text: check.reason, tone: 'warn' });
+      return;
+    }
+    const dynPlot = sim.createDynamicPlotAt(pt.x, pt.z);
+    const plotId = dynPlot.id;
+    let builtId: string | null = null;
+    let selType: Selection = null;
+    if (buildMode === 'hunter') {
+      const b = sim.establishHunterLodgeOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'hunter', id: b.id }; }
+    } else if (buildMode === 'cookhouse') {
+      const b = sim.establishCookhouseOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'cookhouse', id: b.id }; }
+    } else if (buildMode === 'sawmill') {
+      const b = sim.establishSawmillOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'sawmill', id: b.id }; }
+    } else if (buildMode === 'carpentry') {
+      const b = sim.establishCarpentryOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'carpentry', id: b.id }; }
+    } else if (buildMode === 'export') {
+      const b = sim.establishExportHouseOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'export', id: b.id }; }
+    } else if (buildMode === 'hospital') {
+      const b = sim.establishHospitalOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'hospital', id: b.id }; }
+    } else if (buildMode === 'coalmine') {
+      const b = sim.establishCoalMineOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'coalmine', id: b.id }; }
+    } else if (buildMode === 'refinery') {
+      const b = sim.establishCoalRefineryOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'refinery', id: b.id }; }
+    } else if (buildMode === 'army') {
+      const b = sim.establishArmyCampOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'army', id: b.id }; }
+    } else if (buildMode === 'prison') {
+      const b = sim.establishPrisonOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'prison', id: b.id }; }
+    } else if (buildMode === 'greenhouse') {
+      const b = sim.establishGreenhouseOnPlot(plotId);
+      if (b) { builtId = b.id; selType = { type: 'greenhouse', id: b.id }; }
+    }
+    if (builtId && selType) {
+      syncDormActorsAndEnvironment();
+      // Auto-orient the newly placed building straight toward the nearest road & pave its driveway!
+      const actorMap: Record<string, { group: THREE.Group } | undefined> = {
+        hunter: hunterActors.get(builtId),
+        cookhouse: cookhouseActors.get(builtId),
+        sawmill: sawmillActors.get(builtId),
+        carpentry: carpentryActors.get(builtId),
+        export: exportActors.get(builtId),
+        hospital: hospitalActors.get(builtId),
+        coalmine: coalMineActors.get(builtId),
+        refinery: coalRefineryActors.get(builtId),
+        army: armyCampActors.get(builtId),
+        prison: prisonActors.get(builtId),
+        greenhouse: greenhouseActors.get(builtId)
+      };
+      const actor = actorMap[buildMode];
+      if (actor) actor.group.rotation.y = check.rotY;
+      if (check.nearestRoadPt) {
+        env.addFreeHouseDriveway(pt.x, pt.z, check.nearestRoadPt);
       }
+      setBuildMode(null);
+      setSelection(selType);
     }
     return;
   }
@@ -4419,7 +4411,7 @@ const clock = new THREE.Clock();
 let hudAccum = 0;
 
 pushToast({
-  text: 'Zoom in or double-click any dorm to inspect rooms. Click any citizen to view their warmth and role',
+  text: 'Fresh city canvas! Press T to draw your first modern road, then press B to build a Cottage, Villa, or Mansion.',
   tone: 'info'
 });
 

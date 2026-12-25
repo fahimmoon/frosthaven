@@ -511,155 +511,13 @@ export class ArcticEnvironment {
   }
 
   private buildCentralRingAccents(): void {
-    const asphaltMat = new THREE.MeshStandardMaterial({
-      map: this.textures.asphalt,
-      color: 0x303741,
-      roughness: 0.84,
-      metalness: 0.08
-    });
-    const curbMat = new THREE.MeshStandardMaterial({
-      map: this.textures.concrete,
-      color: 0xaab4be,
-      roughness: 0.78
-    });
-    const laneAmberMat = new THREE.MeshStandardMaterial({
-      color: 0xe6a83c,
-      emissive: 0x6b450c,
-      emissiveIntensity: 0.35,
-      roughness: 0.6
-    });
-    const laneWhiteMat = new THREE.MeshStandardMaterial({
-      color: 0xe2eaf2,
-      emissive: 0x3b4d5e,
-      emissiveIntensity: 0.2,
-      roughness: 0.62
-    });
-
+    // Blank-slate Cities: Skylines start: ZERO pre-built roads!
+    // Only the clean architectural City Center Plaza apron (r = 5.4..7.6) & warm plaza towers!
     const sidewalkMat = new THREE.MeshStandardMaterial({
       map: this.textures.concrete,
       color: 0xc2ccd6,
       roughness: 0.72
     });
-
-    // 1. CONTINUOUS 2-LANE PAVED ASPHALT RING ROADS + DEDICATED PEDESTRIAN SIDEWALKS ON BOTH SIDES!
-    // Inner Plaza Blvd (r=8.4), Middle Ring Road (r=24.8), Outer Ring Road (r=40.4), Rim Road (r=55.2)
-    const ringSpecs = [
-      { r: 8.4, halfW: 1.15, swW: 0.82, segs: 80, dashCount: 32, dashMat: laneAmberMat },
-      { r: 24.8, halfW: 1.15, swW: 0.85, segs: 112, dashCount: 72, dashMat: laneAmberMat },
-      { r: 40.4, halfW: 1.15, swW: 0.85, segs: 136, dashCount: 104, dashMat: laneWhiteMat },
-      { r: 55.2, halfW: 1.05, swW: 0.78, segs: 160, dashCount: 128, dashMat: laneWhiteMat }
-    ];
-
-    for (const spec of ringSpecs) {
-      // Smooth continuous 2-lane asphalt carriageway (Left Lane & Right Lane!)
-      this.group.add(
-        this.createTerrainRingRibbon(
-          spec.r - spec.halfW,
-          spec.r + spec.halfW,
-          spec.segs,
-          0.048,
-          asphaltMat,
-          0.22
-        )
-      );
-      // Dedicated raised concrete pedestrian SIDEWALKS along BOTH inner & outer edges of every ring road!
-      this.group.add(
-        this.createTerrainRingRibbon(
-          spec.r - spec.halfW - spec.swW,
-          spec.r - spec.halfW,
-          spec.segs,
-          0.055,
-          sidewalkMat,
-          0.42
-        )
-      );
-      this.group.add(
-        this.createTerrainRingRibbon(
-          spec.r + spec.halfW,
-          spec.r + spec.halfW + spec.swW,
-          spec.segs,
-          0.055,
-          sidewalkMat,
-          0.42
-        )
-      );
-
-      // Crisp dashed center lane markings dividing Left & Right driving lanes
-      for (let i = 0; i < spec.dashCount; i++) {
-        const a = (i / spec.dashCount) * Math.PI * 2;
-        const dx = Math.cos(a) * spec.r;
-        const dz = Math.sin(a) * spec.r;
-        const dy = getTerrainHeight(dx, dz);
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 0.92), spec.dashMat);
-        dash.position.set(dx, dy + 0.062, dz);
-        dash.rotation.y = -a;
-        this.group.add(dash);
-      }
-    }
-
-    // 2. FOUR CONTINUOUS 2-LANE PAVED DIAGONAL AVENUES + DEDICATED SIDEWALKS ON BOTH SIDES + CROSSWALKS
-    const avenueAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
-    for (const aveAngle of avenueAngles) {
-      this.group.add(
-        this.createTerrainRadialRoad(aveAngle, 8.4, 55.4, 1.12, 64, 0.058, asphaltMat, 0.22)
-      );
-
-      // Dedicated pedestrian concrete sidewalks running along BOTH sides of every diagonal avenue segment!
-      const segRanges: Array<[number, number]> = [
-        [10.4, 22.8],
-        [26.8, 38.4],
-        [42.4, 53.3]
-      ];
-      for (const [rStart, rEnd] of segRanges) {
-        const cos = Math.cos(aveAngle);
-        const sin = Math.sin(aveAngle);
-        const px = -sin;
-        const pz = cos;
-        const midR = (rStart + rEnd) * 0.5;
-        const segLen = rEnd - rStart;
-        for (const side of [-1, 1]) {
-          // Raised 0.82m wide concrete sidewalk slab for NPCs!
-          const sx = cos * midR + px * side * 1.54;
-          const sz = sin * midR + pz * side * 1.54;
-          const sy = getTerrainHeight(sx, sz);
-          const sw = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.08, segLen), sidewalkMat);
-          sw.position.set(sx, sy + 0.052, sz);
-          sw.rotation.y = -aveAngle + Math.PI / 2;
-          sw.receiveShadow = true;
-          this.group.add(sw);
-        }
-
-        // Dashed white center lane line down center of avenue segment
-        for (let r = rStart + 0.9; r <= rEnd - 0.8; r += 2.25) {
-          const mx = cos * r;
-          const mz = sin * r;
-          const my = getTerrainHeight(mx, mz);
-          const dash = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.015, 0.96), laneWhiteMat);
-          dash.position.set(mx, my + 0.068, mz);
-          dash.rotation.y = -aveAngle + Math.PI / 2;
-          this.group.add(dash);
-        }
-      }
-
-      // Crisp zebra pedestrian crosswalk stripes connecting sidewalks across the 4-way intersections!
-      for (const rCross of [10.1, 23.1, 26.5, 38.7, 42.1, 53.6]) {
-        const cos = Math.cos(aveAngle);
-        const sin = Math.sin(aveAngle);
-        const px = -sin;
-        const pz = cos;
-        for (const offset of [-0.72, -0.24, 0.24, 0.72]) {
-          const cx = cos * rCross + px * offset;
-          const cz = sin * rCross + pz * offset;
-          const cy = getTerrainHeight(cx, cz);
-          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.014, 0.56), laneWhiteMat);
-          stripe.position.set(cx, cy + 0.072, cz);
-          stripe.rotation.y = -aveAngle + Math.PI / 2;
-          this.group.add(stripe);
-        }
-      }
-    }
-
-    // 3. MODERN CANTILEVERED LED STREETLAMPS around central boulevard & intersections
     const steelPoleMat = new THREE.MeshStandardMaterial({
       color: 0x262e38,
       roughness: 0.36,
@@ -670,181 +528,44 @@ export class ArcticEnvironment {
       emissive: 0xffb347,
       emissiveIntensity: 2.3
     });
-
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const post = this.createLanternPost(steelPoleMat, ledWarmMat, true);
-      post.position.set(Math.cos(a) * 10.6, 0, Math.sin(a) * 10.6);
-      post.rotation.y = -a + Math.PI;
-      this.group.add(post);
-    }
-
-    for (const aveAngle of avenueAngles) {
-      for (const rPost of [24.8, 40.4]) {
-        const lx = Math.cos(aveAngle + 0.085) * (rPost + 2.1);
-        const lz = Math.sin(aveAngle + 0.085) * (rPost + 2.1);
-        const post = this.createLanternPost(steelPoleMat, ledWarmMat, false);
-        post.position.set(lx, getTerrainHeight(lx, lz), lz);
-        post.rotation.y = -aveAngle;
-        this.group.add(post);
-      }
-    }
-
-    // 4. MODERN CENTRAL PLAZA CARGO PODS & ARCHITECTURAL THERMAL BOLLARDS
-    const podBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x34404e,
-      roughness: 0.42,
-      metalness: 0.55
-    });
-    const podAccentMat = new THREE.MeshStandardMaterial({
-      color: 0xd19c56,
-      roughness: 0.34,
-      metalness: 0.75
-    });
-    const ledCyanMat = new THREE.MeshStandardMaterial({
-      color: 0xb8f3ff,
-      emissive: 0x38c9e8,
-      emissiveIntensity: 1.9
-    });
-    const snowDustMat = new THREE.MeshStandardMaterial({
-      color: 0xe8f2fa,
-      roughness: 0.84
-    });
-
-    for (const depotAngle of [0.18, Math.PI + 0.18]) {
-      const dx = Math.cos(depotAngle) * 11.1;
-      const dz = Math.sin(depotAngle) * 11.1;
-      const depot = new THREE.Group();
-      depot.position.set(dx, 0, dz);
-      depot.rotation.y = -depotAngle;
-
-      // Sleek insulated modular cargo container pod
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.82, 0.88), podBodyMat);
-      pod.position.set(0, 0.41, 0);
-      pod.castShadow = true;
-      pod.receiveShadow = true;
-      depot.add(pod);
-
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.92), podAccentMat);
-      lid.position.set(0, 0.84, 0);
-      depot.add(lid);
-
-      const topSnow = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.06, 0.84), snowDustMat);
-      topSnow.position.set(0, 0.91, 0);
-      depot.add(topSnow);
-
-      // Illuminated digital city wayfinding kiosk beside pod
-      const kiosk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.75, 0.52), steelPoleMat);
-      kiosk.position.set(0.82, 0.88, -0.1);
-      kiosk.castShadow = true;
-      depot.add(kiosk);
-
-      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.38), ledCyanMat);
-      screen.position.set(0.82, 1.24, -0.1);
-      depot.add(screen);
-
-      this.group.add(depot);
-    }
-
-    // 2 Modern Architectural Heated Plaza Towers (glass-enclosed glowing thermal pillars)
     const thermalGlowMat = new THREE.MeshStandardMaterial({
       color: 0xffb357,
       emissive: 0xff731c,
       emissiveIntensity: 2.6
     });
+
+    // Clean concrete City Center Plaza pedestrian ring apron (r = 5.4..7.6)
+    this.group.add(
+      this.createTerrainRingRibbon(5.4, 7.6, 64, 0.052, sidewalkMat, 0.42)
+    );
+
+    // 4 modern architectural plaza lamps framing the City Center
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const post = this.createLanternPost(steelPoleMat, ledWarmMat, true);
+      post.position.set(Math.cos(a) * 7.25, 0, Math.sin(a) * 7.25);
+      post.rotation.y = -a + Math.PI;
+      this.group.add(post);
+    }
+
+    // 2 Modern Architectural Heated Plaza Towers
     for (const bAngle of [Math.PI * 0.55, Math.PI * 1.55]) {
       const bx = Math.cos(bAngle) * 5.85;
       const bz = Math.sin(bAngle) * 5.85;
       const heater = new THREE.Group();
       heater.position.set(bx, 0, bz);
-
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.45, 10), steelPoleMat);
       base.position.y = 0.225;
       base.castShadow = true;
       heater.add(base);
-
       const core = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.15, 10), thermalGlowMat);
       core.position.y = 1.02;
       heater.add(core);
-
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.24, 0.18, 10), steelPoleMat);
       cap.position.y = 1.66;
       cap.castShadow = true;
       heater.add(cap);
-
       this.group.add(heater);
-    }
-
-    // 5. MODERN LANDSCAPED INTERSECTION POCKET PLAZAS & WAYFINDING TOTEMS (zero plot/road overlap!)
-    const benchWoodMat = new THREE.MeshStandardMaterial({
-      map: this.textures.timber,
-      color: 0xc8996e,
-      roughness: 0.7
-    });
-    const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
-
-    for (const aveAngle of avenueAngles) {
-      // Pocket plaza tucked cleanly on the outer-left corner of each Middle Ring intersection (r=27.2)
-      const pAngle = aveAngle - 0.115;
-      const px = Math.cos(pAngle) * 27.4;
-      const pz = Math.sin(pAngle) * 27.4;
-      const py = getTerrainHeight(px, pz);
-      const plaza = new THREE.Group();
-      plaza.position.set(px, py, pz);
-      plaza.rotation.y = -aveAngle;
-
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 1.35), curbMat);
-      pad.position.y = 0.04;
-      pad.receiveShadow = true;
-      plaza.add(pad);
-
-      // Modern cedar & concrete planter with ornamental evergreens
-      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.44), curbMat);
-      planter.position.set(0, 0.22, -0.35);
-      planter.castShadow = true;
-      plaza.add(planter);
-      for (const ox of [-0.24, 0.24]) {
-        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), bushMat);
-        bush.position.set(ox, 0.52, -0.35);
-        plaza.add(bush);
-      }
-
-      // Sleek heated cedar park bench
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.34), benchWoodMat);
-      bench.position.set(0, 0.38, 0.32);
-      plaza.add(bench);
-      for (const lx of [-0.36, 0.36]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.3), steelPoleMat);
-        leg.position.set(lx, 0.2, 0.32);
-        plaza.add(leg);
-      }
-
-      // Glowing modern architectural bollard
-      const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.58, 8), steelPoleMat);
-      bol.position.set(0.72, 0.32, 0.42);
-      plaza.add(bol);
-      const bolGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 8), ledWarmMat);
-      bolGlow.position.set(0.72, 0.54, 0.42);
-      plaza.add(bolGlow);
-
-      this.group.add(plaza);
-
-      // Sleek Digital Urban Wayfinding Totem at each Outer Ring intersection (r = 42.9)
-      const tAngle = aveAngle - 0.07;
-      const tx = Math.cos(tAngle) * 42.9;
-      const tz = Math.sin(tAngle) * 42.9;
-      const ty = getTerrainHeight(tx, tz);
-      const totem = new THREE.Group();
-      totem.position.set(tx, ty, tz);
-      totem.rotation.y = -aveAngle;
-      const tBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.85, 0.54), steelPoleMat);
-      tBody.position.y = 0.925;
-      tBody.castShadow = true;
-      totem.add(tBody);
-      const tScreen = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.38), ledCyanMat);
-      tScreen.position.y = 1.24;
-      totem.add(tScreen);
-      this.group.add(totem);
     }
   }
 
@@ -1638,54 +1359,70 @@ export class ArcticEnvironment {
     g.position.set(mx, my, mz);
     g.rotation.y = yaw;
 
-    // 2-lane asphalt carriageway (2.30 m wide) + rounded intersection end caps
-    const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.055, len + 0.6), asphaltMat);
-    roadMesh.position.y = 0.04;
+    // 2-lane modern boulevard carriageway (2.60 m wide) + seamless rounded intersection hubs!
+    const roadMesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.056, len + 0.4), asphaltMat);
+    roadMesh.position.y = 0.042;
     roadMesh.receiveShadow = true;
     g.add(roadMesh);
 
     for (const ez of [-len * 0.5, len * 0.5]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.056, 14), asphaltMat);
-      cap.position.set(0, 0.04, ez);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.058, 18), asphaltMat);
+      cap.position.set(0, 0.043, ez);
       cap.receiveShadow = true;
       g.add(cap);
+      // Curved concrete sidewalk corner apron blending junctions seamlessly at any angle!
+      const swHub = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.28, 0.048, 18), sidewalkMat);
+      swHub.position.set(0, 0.028, ez);
+      swHub.receiveShadow = true;
+      g.add(swHub);
     }
 
-    // Raised concrete sidewalks on BOTH sides (0.85 m wide each)
+    // Raised beveled concrete sidewalks on BOTH sides (0.95 m wide each) + crisp white outer lane edge lines
     for (const side of [-1, 1]) {
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.085, len), sidewalkMat);
-      sw.position.set(side * 1.575, 0.055, 0);
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, len), sidewalkMat);
+      sw.position.set(side * 1.775, 0.056, 0);
       sw.receiveShadow = true;
       g.add(sw);
+      const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.014, len - 0.8), stripeMat);
+      edgeLine.position.set(side * 1.18, 0.074, 0);
+      g.add(edgeLine);
     }
 
-    // Dashed yellow center lane markings
+    // Dashed golden-amber center lane divider
     const dashCount = Math.max(1, Math.floor(len / 2.4));
     for (let i = 0; i < dashCount; i++) {
       const dz = -len * 0.5 + (i + 0.5) * (len / dashCount);
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 1.1), dashMat);
-      dash.position.set(0, 0.072, dz);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 1.15), dashMat);
+      dash.position.set(0, 0.075, dz);
       g.add(dash);
     }
 
-    // Crisp white crosswalk bars at both ends
-    for (const ez of [-len * 0.5 + 0.7, len * 0.5 - 0.7]) {
-      for (const ox of [-0.72, -0.24, 0.24, 0.72]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.015, 0.55), stripeMat);
-        bar.position.set(ox, 0.073, ez);
+    // Crisp white zebra crosswalk bars at both junctions
+    for (const ez of [-len * 0.5 + 0.85, len * 0.5 - 0.85]) {
+      for (const ox of [-0.84, -0.28, 0.28, 0.84]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.62), stripeMat);
+        bar.position.set(ox, 0.076, ez);
         g.add(bar);
       }
     }
 
-    // Modern LED streetlamps every ~10m along the sidewalk
-    const lampCount = Math.max(1, Math.floor(len / 10));
+    // Modern cantilevered LED streetlamps & boulevard planters every ~9m along the sidewalk
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6449, roughness: 0.82 });
+    const lampCount = Math.max(1, Math.floor(len / 9.5));
     for (let i = 0; i < lampCount; i++) {
       const lz = -len * 0.5 + (i + 0.5) * (len / lampCount);
       const side = i % 2 === 0 ? 1 : -1;
       const lamp = this.createLanternPost(steelMat, glowMat, false);
-      lamp.position.set(side * 1.85, 0.08, lz);
+      lamp.position.set(side * 2.02, 0.08, lz);
       lamp.rotation.y = side > 0 ? Math.PI : 0;
       g.add(lamp);
+      // Matching modern evergreen planter opposite the streetlamp
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.46), sidewalkMat);
+      planter.position.set(-side * 2.02, 0.2, lz);
+      g.add(planter);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 0), bushMat);
+      bush.position.set(-side * 2.02, 0.46, lz);
+      g.add(bush);
     }
 
     this.customRoadsGroup.add(g);

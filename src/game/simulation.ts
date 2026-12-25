@@ -356,7 +356,7 @@ export class SettlementSimulation {
   wood = 9999;
   gold = 0; // Earned by exporting packed chairs & tables via the Horse-Drawn Wagon!
   unlimitedResources = true;
-  citizens = 4;
+  citizens = 0; // Fresh blank-slate start: build roads & your first house to welcome citizens!
   day = 1;
   timeOfDay = 10.5;
   weather: WeatherType = 'snowfall';
@@ -405,8 +405,7 @@ export class SettlementSimulation {
     this.onToast = onToast;
     this.initRadialPlots();
 
-    const starterPlot = this.plots[1];
-    this.establishDormInternal(starterPlot, false);
+    // Fresh blank-slate start: ZERO pre-built houses and ZERO pre-built roads!
     this.syncCitizenRoster();
     this.lastPhase = this.getSchedulePhase();
     this.recomputeThermalStates();
@@ -3313,7 +3312,7 @@ export class SettlementSimulation {
   }
 
   /**
-   * Snaps a road endpoint cleanly to existing custom road nodes or ring roads (Cities: Skylines style!).
+   * Snaps a road endpoint cleanly to existing custom road nodes/segments or City Center Plaza (Cities: Skylines style!).
    */
   snapRoadPoint(x: number, z: number): { x: number; z: number; snapped: boolean } {
     for (const rd of this.customRoads) {
@@ -3321,19 +3320,21 @@ export class SettlementSimulation {
         [rd.x1, rd.z1],
         [rd.x2, rd.z2]
       ]) {
-        if (Math.hypot(x - ex, z - ez) < 2.6) {
+        if (Math.hypot(x - ex, z - ez) < 2.8) {
           return { x: ex, z: ez, snapped: true };
         }
       }
-    }
-    const r = Math.hypot(x, z);
-    if (r > 0.5) {
-      for (const ringR of [8.4, 24.8, 40.4, 55.2]) {
-        if (Math.abs(r - ringR) < 2.2) {
-          const s = ringR / r;
-          return { x: x * s, z: z * s, snapped: true };
-        }
+      // Also snap to mid-segment T-junctions!
+      const res = this.distPointToSegment(x, z, rd.x1, rd.z1, rd.x2, rd.z2);
+      if (res.dist < 2.0) {
+        return { x: res.cx, z: res.cz, snapped: true };
       }
+    }
+    // Snap cleanly to City Center Plaza perimeter (r = 7.8)
+    const r = Math.hypot(x, z);
+    if (r > 0.5 && Math.abs(r - 7.8) < 2.2) {
+      const s = 7.8 / r;
+      return { x: x * s, z: z * s, snapped: true };
     }
     return { x, z, snapped: false };
   }
@@ -3394,25 +3395,26 @@ export class SettlementSimulation {
   }
 
   /**
-   * Real-time pre-detection validator for placing ANY of the 3 house sizes/styles anywhere!
-   * Auto-orients the house toward the nearest road (custom road OR ring road) and ensures
-   * ZERO overlap with roads, sidewalks, City Center, or any existing building!
+   * Real-time pre-detection validator for placing ANY building or house freely along user-drawn roads!
+   * Auto-orients toward the nearest user-drawn road (or City Center) and guarantees ZERO overlap
+   * with City Center, crater rim, any user-drawn road/sidewalk, or any existing building!
    */
-  validateFreeHousePlacement(
+  validateFreeBuildingPlacement(
     x: number,
     z: number,
-    style: HouseStyle
+    width: number,
+    depth: number,
+    label: string
   ): {
     valid: boolean;
     reason: string;
     rotY: number;
     nearestRoadPt: { x: number; z: number } | null;
   } {
-    const spec = HOUSE_STYLES[style];
-    const clearR = Math.max(spec.width, spec.depth) * 0.5 + 0.55;
+    const clearR = Math.max(width, depth) * 0.5 + 0.55;
     const r = Math.hypot(x, z);
 
-    // Find nearest road point (custom road OR ring road) so house auto-faces the road!
+    // Find nearest user-drawn custom road so the building automatically faces the street!
     let bestDist = Infinity;
     let nearestRoadPt: { x: number; z: number } | null = null;
     for (const rd of this.customRoads) {
@@ -3422,45 +3424,19 @@ export class SettlementSimulation {
         nearestRoadPt = { x: res.cx, z: res.cz };
       }
     }
-    if (r > 0.5) {
-      for (const ringR of [8.4, 24.8, 40.4, 55.2]) {
-        const d = Math.abs(r - ringR);
-        if (d < bestDist) {
-          bestDist = d;
-          nearestRoadPt = { x: (x / r) * ringR, z: (z / r) * ringR };
-        }
-      }
-    }
 
     const rotY = nearestRoadPt
       ? Math.atan2(nearestRoadPt.x - x, nearestRoadPt.z - z)
       : Math.atan2(-x, -z);
 
-    if (r < 11.2) return { valid: false, reason: 'Too close to City Center', rotY, nearestRoadPt };
+    if (r < 10.6) return { valid: false, reason: 'Too close to City Center plaza', rotY, nearestRoadPt };
     if (r > 57.5) return { valid: false, reason: 'Outside crater basin', rotY, nearestRoadPt };
 
-    // Check clearance against all 4 Ring Roads (half-width 2.0m including raised sidewalks)
-    for (const ringR of [8.4, 24.8, 40.4, 55.2]) {
-      if (Math.abs(r - ringR) < 2.0 + spec.depth * 0.5 + 0.45) {
-        return { valid: false, reason: 'Overlaps circular road or sidewalk', rotY, nearestRoadPt };
-      }
-    }
-
-    // Check clearance against all 4 Diagonal Avenues
-    for (const a of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
-      if (Math.cos(a) * x + Math.sin(a) * z > 0) {
-        const perp = Math.abs(-Math.sin(a) * x + Math.cos(a) * z);
-        if (perp < 2.0 + spec.width * 0.5 + 0.35) {
-          return { valid: false, reason: 'Overlaps diagonal avenue', rotY, nearestRoadPt };
-        }
-      }
-    }
-
-    // Check clearance against all User-Drawn Custom Roads
+    // Check clearance against all User-Drawn Custom Roads (2.25m half-width including raised sidewalks)
     for (const rd of this.customRoads) {
       const res = this.distPointToSegment(x, z, rd.x1, rd.z1, rd.x2, rd.z2);
-      if (res.dist < 2.0 + spec.depth * 0.5 + 0.4) {
-        return { valid: false, reason: 'Overlaps custom road or sidewalk', rotY, nearestRoadPt };
+      if (res.dist < 2.25 + depth * 0.5 + 0.35) {
+        return { valid: false, reason: 'Overlaps road or sidewalk', rotY, nearestRoadPt };
       }
     }
 
@@ -3473,10 +3449,61 @@ export class SettlementSimulation {
 
     return {
       valid: true,
-      reason: `Click to build ${spec.label} (${spec.subtitle})`,
+      reason: `Click to build ${label}`,
       rotY,
       nearestRoadPt
     };
+  }
+
+  validateFreeHousePlacement(
+    x: number,
+    z: number,
+    style: HouseStyle
+  ): {
+    valid: boolean;
+    reason: string;
+    rotY: number;
+    nearestRoadPt: { x: number; z: number } | null;
+  } {
+    const spec = HOUSE_STYLES[style];
+    return this.validateFreeBuildingPlacement(
+      x,
+      z,
+      spec.width,
+      spec.depth,
+      `${spec.label} (${spec.subtitle})`
+    );
+  }
+
+  /**
+   * Creates a dynamic freeform plot at (x, z) so ANY building (Shop, Burger King, Hospital,
+   * Police, City Bank, Med Store, Export Hub, etc.) can be placed freely along user-drawn roads!
+   */
+  createDynamicPlotAt(x: number, z: number): RadialPlot {
+    const r = Math.hypot(x, z);
+    const angle = Math.atan2(z, x);
+    const plot: RadialPlot = {
+      id: `free-plot-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+      ring: r < 25 ? 'inner' : 'outer',
+      angle,
+      radius: r,
+      x,
+      z,
+      dormId: null,
+      hunterLodgeId: null,
+      cookhouseId: null,
+      sawmillId: null,
+      carpentryId: null,
+      exportHouseId: null,
+      hospitalId: null,
+      coalMineId: null,
+      coalRefineryId: null,
+      armyCampId: null,
+      prisonId: null,
+      greenhouseId: null
+    };
+    this.plots.push(plot);
+    return plot;
   }
 
   establishFreeHouse(x: number, z: number, style: HouseStyle = 'villa'): DormData | null {

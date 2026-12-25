@@ -6,6 +6,7 @@ import {
   CoalMineData,
   CoalRefineryData,
   CookhouseData,
+  CustomRoadSegment,
   DormData,
   ExportHouseData,
   GreenhouseData,
@@ -196,78 +197,199 @@ function pushArcWaypoints(
 }
 
 /**
- * Computes a clean, collision-free pedestrian path strictly along the city's
- * dedicated raised concrete SIDEWALKS (never walking in the asphalt car lanes!).
+ * Projects a point onto a custom road segment and returns the closest point on
+ * the road's raised concrete SIDEWALK (never in the asphalt car lanes!).
+ */
+function projectToRoadSidewalk(
+  px: number,
+  pz: number,
+  rd: CustomRoadSegment
+): { x: number; z: number; t: number; dist: number; side: number } {
+  const dx = rd.x2 - rd.x1;
+  const dz = rd.z2 - rd.z1;
+  const lenSq = dx * dx + dz * dz;
+  const len = Math.sqrt(lenSq) || 1;
+  const t = lenSq > 0.001 ? Math.max(0, Math.min(1, ((px - rd.x1) * dx + (pz - rd.z1) * dz) / lenSq)) : 0;
+  const cx = rd.x1 + dx * t;
+  const cz = rd.z1 + dz * t;
+  // Unit perpendicular vector pointing to the side of the road closest to (px, pz)
+  const nx = -dz / len;
+  const nz = dx / len;
+  const sideDot = (px - cx) * nx + (pz - cz) * nz;
+  const side = sideDot >= 0 ? 1 : -1;
+  const swOffset = 1.72; // Center of the 0.95m raised concrete sidewalk outside 2.60m asphalt
+  const sx = cx + nx * side * swOffset;
+  const sz = cz + nz * side * swOffset;
+  return { x: sx, z: sz, t, dist: Math.hypot(px - cx, pz - cz), side };
+}
+
+/**
+ * Computes a clean, collision-free pedestrian path along the player's drawn
+ * custom road concrete SIDEWALKS (using lightweight Dijkstra on the road graph),
+ * falling back smoothly around the City Center Plaza when no road links two points.
  */
 function buildDedicatedRoadPath(
   fromX: number,
   fromZ: number,
   toX: number,
-  toZ: number
+  toZ: number,
+  customRoads: CustomRoadSegment[] = []
 ): Array<{ x: number; z: number }> {
-  const pts: Array<{ x: number; z: number }> = [];
-  const startR = Math.hypot(fromX, fromZ);
-  const startA = Math.atan2(fromZ, fromX);
-  const endR = Math.hypot(toX, toZ);
-  const endA = Math.atan2(toZ, toX);
-
-  const startRing = getNearestRingRadius(startR);
-  const endRing = getNearestRingRadius(endR);
-  const startSwR = startRing + SIDEWALK_OFFSET;
-  const endSwR = endRing + SIDEWALK_OFFSET;
-
-  // 1. Step onto starting ring's concrete sidewalk along the building's driveway edge
-  if (Math.abs(startR - startSwR) > 0.55) {
-    pts.push({ x: Math.cos(startA) * startSwR, z: Math.sin(startA) * startSwR });
+  const directDist = Math.hypot(toX - fromX, toZ - fromZ);
+  if (directDist < 6.0) {
+    return [{ x: toX, z: toZ }];
   }
 
-  if (startRing === endRing) {
-    // Same ring: follow the outer concrete sidewalk cleanly
-    pushArcWaypoints(pts, startSwR, startA, endA);
-  } else {
-    // Pick the shortest of the 4 diagonal avenues connecting the rings
-    let bestAve = AVENUE_ANGLES[0];
-    let bestCost = Infinity;
-    for (const ave of AVENUE_ANGLES) {
-      const cost =
-        Math.abs(wrapAngleDelta(startA, ave)) * startSwR +
-        Math.abs(wrapAngleDelta(ave, endA)) * endSwR;
-      if (cost < bestCost) {
-        bestCost = cost;
-        bestAve = ave;
+  // If the player has built custom roads, route pedestrians along the concrete sidewalks!
+  if (customRoads.length > 0) {
+    let bestStartIdx = -1;
+    let bestStartProj: ReturnType<typeof projectToRoadSidewalk> | null = null;
+    let bestEndIdx = -1;
+    let bestEndProj: ReturnType<typeof projectToRoadSidewalk> | null = null;
+
+    for (let i = 0; i < customRoads.length; i++) {
+      const sp = projectToRoadSidewalk(fromX, fromZ, customRoads[i]);
+      if (!bestStartProj || sp.dist < bestStartProj.dist) {
+        bestStartProj = sp;
+        bestStartIdx = i;
+      }
+      const ep = projectToRoadSidewalk(toX, toZ, customRoads[i]);
+      if (!bestEndProj || ep.dist < bestEndProj.dist) {
+        bestEndProj = ep;
+        bestEndIdx = i;
       }
     }
 
-    // Determine which side of the diagonal avenue's concrete sidewalk to use (+1.54 or -1.54)
-    const approachDelta = wrapAngleDelta(startA, bestAve);
-    const swSide = approachDelta >= 0 ? -1 : 1;
-    const aveCos = Math.cos(bestAve);
-    const aveSin = Math.sin(bestAve);
-    const perpX = -aveSin * swSide * 1.54;
-    const perpZ = aveCos * swSide * 1.54;
+    if (bestStartProj && bestEndProj && bestStartProj.dist < 16 && bestEndProj.dist < 16) {
+      // Same road segment: walk directly along its sidewalk!
+      if (bestStartIdx === bestEndIdx) {
+        const pts: Array<{ x: number; z: number }> = [];
+        if (Math.hypot(fromX - bestStartProj.x, fromZ - bestStartProj.z) > 0.6) {
+          pts.push({ x: bestStartProj.x, z: bestStartProj.z });
+        }
+        pts.push({ x: bestEndProj.x, z: bestEndProj.z });
+        pts.push({ x: toX, z: toZ });
+        return pts;
+      }
 
-    // Walk along starting ring's sidewalk to the avenue sidewalk corner
-    const startCornerA = bestAve - (swSide * 1.54) / startSwR;
-    pushArcWaypoints(pts, startSwR, startA, startCornerA);
+      // Build lightweight node graph from road endpoints (merging nodes within 1.8m)
+      const nodes: Array<{ x: number; z: number }> = [];
+      const adj: Array<Array<{ to: number; cost: number }>> = [];
+      const getOrAddNode = (x: number, z: number): number => {
+        for (let i = 0; i < nodes.length; i++) {
+          if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 1.8) return i;
+        }
+        const id = nodes.length;
+        nodes.push({ x, z });
+        adj.push([]);
+        return id;
+      };
+      const addEdge = (a: number, b: number) => {
+        if (a === b) return;
+        const cost = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z);
+        adj[a].push({ to: b, cost });
+        adj[b].push({ to: a, cost });
+      };
 
-    // Walk straight along the diagonal avenue's dedicated concrete sidewalk (NEVER in the car lanes!)
-    if (
-      (startRing === RING_INNER && endRing === RING_OUTER) ||
-      (startRing === RING_OUTER && endRing === RING_INNER)
-    ) {
-      pts.push({
-        x: aveCos * (RING_MID + SIDEWALK_OFFSET) + perpX,
-        z: aveSin * (RING_MID + SIDEWALK_OFFSET) + perpZ
-      });
+      const segEndpoints: Array<[number, number]> = [];
+      for (const rd of customRoads) {
+        const a = getOrAddNode(rd.x1, rd.z1);
+        const b = getOrAddNode(rd.x2, rd.z2);
+        segEndpoints.push([a, b]);
+        addEdge(a, b);
+      }
+
+      // Also connect T-junctions where an endpoint touches the middle of another road
+      for (let i = 0; i < nodes.length; i++) {
+        for (let r = 0; r < customRoads.length; r++) {
+          const [a, b] = segEndpoints[r];
+          if (i === a || i === b) continue;
+          const p = projectToRoadSidewalk(nodes[i].x, nodes[i].z, customRoads[r]);
+          if (p.dist < 2.2) {
+            addEdge(i, a);
+            addEdge(i, b);
+          }
+        }
+      }
+
+      const startNode = nodes.length;
+      nodes.push({ x: bestStartProj.x, z: bestStartProj.z });
+      adj.push([]);
+      addEdge(startNode, segEndpoints[bestStartIdx][0]);
+      addEdge(startNode, segEndpoints[bestStartIdx][1]);
+
+      const endNode = nodes.length;
+      nodes.push({ x: bestEndProj.x, z: bestEndProj.z });
+      adj.push([]);
+      addEdge(endNode, segEndpoints[bestEndIdx][0]);
+      addEdge(endNode, segEndpoints[bestEndIdx][1]);
+
+      // Run Dijkstra from startNode -> endNode
+      const dist = new Array(nodes.length).fill(Infinity);
+      const prev = new Array(nodes.length).fill(-1);
+      const visited = new Array(nodes.length).fill(false);
+      dist[startNode] = 0;
+
+      for (let iter = 0; iter < nodes.length; iter++) {
+        let u = -1;
+        let bestD = Infinity;
+        for (let i = 0; i < nodes.length; i++) {
+          if (!visited[i] && dist[i] < bestD) {
+            bestD = dist[i];
+            u = i;
+          }
+        }
+        if (u === -1 || u === endNode) break;
+        visited[u] = true;
+        for (const e of adj[u]) {
+          const nd = dist[u] + e.cost;
+          if (nd < dist[e.to]) {
+            dist[e.to] = nd;
+            prev[e.to] = u;
+          }
+        }
+      }
+
+      if (dist[endNode] < Infinity && dist[endNode] < directDist * 2.8 + 18) {
+        const chain: number[] = [];
+        for (let cur = endNode; cur !== -1; cur = prev[cur]) {
+          chain.push(cur);
+        }
+        chain.reverse();
+        const pts: Array<{ x: number; z: number }> = [];
+        for (let i = 0; i < chain.length; i++) {
+          const n = nodes[chain[i]];
+          // Offset intermediate road center nodes slightly onto the right-hand sidewalk
+          if (i > 0 && i < chain.length - 1) {
+            const pPrev = nodes[chain[i - 1]];
+            const pNext = nodes[chain[i + 1]];
+            const vx = pNext.x - pPrev.x;
+            const vz = pNext.z - pPrev.z;
+            const vl = Math.hypot(vx, vz) || 1;
+            pts.push({ x: n.x + (-vz / vl) * 1.65, z: n.z + (vx / vl) * 1.65 });
+          } else {
+            pts.push({ x: n.x, z: n.z });
+          }
+        }
+        pts.push({ x: toX, z: toZ });
+        return pts;
+      }
     }
-    pts.push({ x: aveCos * endSwR + perpX, z: aveSin * endSwR + perpZ });
-
-    // Walk along destination ring's sidewalk to the target's entrance
-    const endCornerA = bestAve - (swSide * 1.54) / endSwR;
-    pushArcWaypoints(pts, endSwR, endCornerA, endA);
   }
 
-  // Final step down the building's short entrance walkway
+  // Fallback when no connected road exists: skirt around City Center Plaza (r = 8.4) cleanly
+  const pts: Array<{ x: number; z: number }> = [];
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  const lenSq = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, (-fromX * dx - fromZ * dz) / lenSq));
+  const closestX = fromX + dx * t;
+  const closestZ = fromZ + dz * t;
+  if (Math.hypot(closestX, closestZ) < 8.4) {
+    const startA = Math.atan2(fromZ, fromX);
+    const endA = Math.atan2(toZ, toX);
+    pushArcWaypoints(pts, 8.8, startA, endA);
+  }
   pts.push({ x: toX, z: toZ });
   return pts;
 }
@@ -389,6 +511,11 @@ export class CitizenManager {
   private readonly sleepZTex = createSleepZTexture();
   private readonly tmpVec = new THREE.Vector3();
   private selectedCitizenId: number | null = null;
+  private activeCustomRoads: CustomRoadSegment[] = [];
+
+  setCustomRoads(roads: CustomRoadSegment[]): void {
+    this.activeCustomRoads = roads;
+  }
 
   setSelectedCitizen(citizenId: number | null): void {
     this.selectedCitizenId = citizenId;
@@ -812,25 +939,10 @@ export class CitizenManager {
     });
 
     const isNewcomer = rec.id > 4;
-    let startX: number;
-    let startZ: number;
-    if (isNewcomer) {
-      let bestAve = AVENUE_ANGLES[0];
-      let bestDiff = Infinity;
-      for (const ave of AVENUE_ANGLES) {
-        const diff = Math.abs(wrapAngleDelta(dorm.angle, ave));
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          bestAve = ave;
-        }
-      }
-      startX = Math.cos(bestAve) * RING_OUTER;
-      startZ = Math.sin(bestAve) * RING_OUTER;
-    } else {
-      const startRing = dorm.ring === 'inner' ? RING_INNER : RING_MID;
-      startX = Math.cos(dorm.angle) * startRing;
-      startZ = Math.sin(dorm.angle) * startRing;
-    }
+    const rotY = dorm.customRotY ?? Math.atan2(-dorm.x, -dorm.z);
+    const doorOffset = 3.4 + (rec.slotIndex % 3) * 0.45;
+    const startX = dorm.x + Math.sin(rotY) * doorOffset;
+    const startZ = dorm.z + Math.cos(rotY) * doorOffset;
     root.position.set(startX, getTerrainHeight(startX, startZ), startZ);
     this.group.add(root);
 
@@ -906,7 +1018,7 @@ export class CitizenManager {
   }
 
   private setPathTo(c: CitizenAgent, destX: number, destZ: number): void {
-    c.waypoints = buildDedicatedRoadPath(c.x, c.z, destX, destZ);
+    c.waypoints = buildDedicatedRoadPath(c.x, c.z, destX, destZ, this.activeCustomRoads);
   }
 
   /**
