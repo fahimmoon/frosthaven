@@ -405,9 +405,7 @@ function syncDormActorsAndEnvironment(): void {
       }
     }
   }
-  for (const rd of sim.customRoads) {
-    env.addCustomRoadMesh(rd);
-  }
+  env.syncCustomRoads(sim.customRoads);
   citizenMgr.setCustomRoads(sim.customRoads);
   for (const lodge of sim.hunterLodges) {
     if (!hunterActors.has(lodge.id)) {
@@ -879,7 +877,7 @@ canvas.addEventListener('pointermove', (ev) => {
     const pt = groundHits[0].point;
 
     if (buildMode === 'road') {
-      const snapped = sim.snapRoadPoint(pt.x, pt.z);
+      const snapped = sim.snapRoadPoint(pt.x, pt.z, roadDrawStart);
       if (roadDrawStart) {
         const check = sim.validateCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
         env.updateRoadPreview(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z, check.valid);
@@ -1142,7 +1140,7 @@ canvas.addEventListener('pointerup', (ev) => {
     const pt = groundHits[0].point;
 
     if (buildMode === 'road') {
-      const snapped = sim.snapRoadPoint(pt.x, pt.z);
+      const snapped = sim.snapRoadPoint(pt.x, pt.z, roadDrawStart);
       if (!roadDrawStart) {
         roadDrawStart = { x: snapped.x, z: snapped.z };
         env.updateRoadPreview(snapped.x, snapped.z, null, null, true);
@@ -1150,7 +1148,8 @@ canvas.addEventListener('pointerup', (ev) => {
       } else {
         const seg = sim.addCustomRoad(roadDrawStart.x, roadDrawStart.z, snapped.x, snapped.z);
         if (seg) {
-          env.addCustomRoadMesh(seg);
+          env.syncCustomRoads(sim.customRoads);
+          citizenMgr.setCustomRoads(sim.customRoads);
           roadDrawStart = { x: seg.x2, z: seg.z2 };
           env.updateRoadPreview(seg.x2, seg.z2, null, null, true);
         }

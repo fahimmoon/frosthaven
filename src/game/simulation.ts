@@ -3312,29 +3312,52 @@ export class SettlementSimulation {
   }
 
   /**
-   * Snaps a road endpoint cleanly to existing custom road nodes/segments or City Center Plaza (Cities: Skylines style!).
+   * Snaps a road endpoint cleanly to existing road nodes/T-junctions, City Center Plaza,
+   * or gentle 45°/90° grid angles when drawing from a starting node (Cities: Skylines style!).
    */
-  snapRoadPoint(x: number, z: number): { x: number; z: number; snapped: boolean } {
+  snapRoadPoint(
+    x: number,
+    z: number,
+    fromPt: { x: number; z: number } | null = null
+  ): { x: number; z: number; snapped: boolean } {
     for (const rd of this.customRoads) {
       for (const [ex, ez] of [
         [rd.x1, rd.z1],
         [rd.x2, rd.z2]
       ]) {
-        if (Math.hypot(x - ex, z - ez) < 2.8) {
+        if (Math.hypot(x - ex, z - ez) < 2.6) {
           return { x: ex, z: ez, snapped: true };
         }
       }
       // Also snap to mid-segment T-junctions!
       const res = this.distPointToSegment(x, z, rd.x1, rd.z1, rd.x2, rd.z2);
-      if (res.dist < 2.0) {
+      if (res.dist < 1.9) {
         return { x: res.cx, z: res.cz, snapped: true };
       }
     }
     // Snap cleanly to City Center Plaza perimeter (r = 7.8)
     const r = Math.hypot(x, z);
-    if (r > 0.5 && Math.abs(r - 7.8) < 2.2) {
+    if (r > 0.5 && Math.abs(r - 7.8) < 2.0) {
       const s = 7.8 / r;
       return { x: x * s, z: z * s, snapped: true };
+    }
+    // Gentle 45° / 90° angle assist when drawing a new segment so straight grids are effortless!
+    if (fromPt) {
+      const dx = x - fromPt.x;
+      const dz = z - fromPt.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 3.5) {
+        const ang = Math.atan2(dz, dx);
+        const step = Math.PI / 4;
+        const nearest = Math.round(ang / step) * step;
+        if (Math.abs(ang - nearest) < 0.14) {
+          return {
+            x: fromPt.x + Math.cos(nearest) * dist,
+            z: fromPt.z + Math.sin(nearest) * dist,
+            snapped: true
+          };
+        }
+      }
     }
     return { x, z, snapped: false };
   }
