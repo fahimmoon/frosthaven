@@ -78,7 +78,8 @@
           <div class="help-row"><span>Orbit / Zoom</span><kbd>Drag / Scroll</kbd></div>
           <div class="help-row"><span>Inspect / Cancel</span><kbd>Esc / Right-Click</kbd></div>
           <div class="help-row"><span>Roads / Terrain / Water</span><kbd>R / T / W</kbd></div>
-          <div class="help-row"><span>Zoning / Bulldoze</span><kbd>Z / B</kbd></div>
+          <div class="help-row"><span>Housing / Bulldoze</span><kbd>H / B</kbd></div>
+          <div class="help-row"><span>Rotate House</span><kbd>Q / E</kbd></div>
           <div class="help-row"><span>Brush Size</span><kbd>[ / ]</kbd></div>
           <div class="help-row"><span>Pause / Undo / Redo</span><kbd>Space · Ctrl+Z/Y</kbd></div>
         </div>
@@ -145,6 +146,20 @@
           <div class="legend-title" id="legend-title">Legend</div>
           <div class="legend-bar" id="legend-bar"></div>
           <div class="legend-labels" id="legend-labels"></div>
+        </div>
+      </aside>
+
+      <!-- House Inspector Card (Click any placed Hunza house in Inspect mode!) -->
+      <aside class="citizen-card glass-panel hidden hud-surface-group" id="house-card" aria-label="House inspector">
+        <div class="panel-head">
+          <span id="house-title">Hunza House</span>
+          <button class="mini-icon-btn" id="btn-house-close" title="Close">×</button>
+        </div>
+        <div class="tele-grid">
+          <div class="tele-row"><span>Plot Size</span><strong class="mono" id="house-size">—</strong></div>
+          <div class="tele-row"><span>Rooms</span><strong class="mono" id="house-rooms">—</strong></div>
+          <div class="tele-row"><span>Residents</span><strong class="mono" id="house-res">—</strong></div>
+          <div class="tele-row"><span>Road Link</span><strong id="house-road">—</strong></div>
         </div>
       </aside>
 
@@ -260,16 +275,19 @@
             </label>
           </div>
 
-          <!-- ZONING SUBBAR -->
-          <div class="subbar-group hidden" data-subbar="zoning">
+          <!-- HOUSING SUBBAR (Ploppable Single-Family Hunza Houses!) -->
+          <div class="subbar-group hidden" data-subbar="housing">
             <div class="sub-cluster">
-              <button class="sub-btn zone-r active" data-zone="residential" title="Paint Residential Zone">Residential</button>
-              <button class="sub-btn zone-c" data-zone="commercial" title="Paint Commercial Zone">Commercial</button>
-              <button class="sub-btn zone-i" data-zone="industrial" title="Paint Industrial Zone">Industrial</button>
-              <button class="sub-btn" data-zone="none" title="Remove zone paint from cells">Dezone</button>
+              <button class="sub-btn" data-house-tier="small" title="Small Hunza Cottage · 2 rooms, 10×10m plot, 2–3 residents">Small Cottage</button>
+              <button class="sub-btn active" data-house-tier="medium" title="Medium Hunza Family Home · 4 rooms, 14×14m plot, 4–6 residents">Medium Home</button>
+              <button class="sub-btn" data-house-tier="large" title="Large Hunza Courtyard Compound · 6 rooms, 18×16m plot, 7–10 residents">Large Compound</button>
             </div>
             <span class="sub-sep"></span>
-            <button class="sub-btn toggle active" id="sub-zoning-grid" title="Toggle Zoning Grid outlines">Show Grid</button>
+            <div class="sub-cluster">
+              <button class="sub-btn toggle active" id="btn-house-autoface" title="Automatically face veranda &amp; car porch toward nearest road">Auto-Face Road</button>
+              <button class="sub-btn" id="btn-house-rot-l" title="Rotate house counter-clockwise (Q)">↺ Q</button>
+              <button class="sub-btn" id="btn-house-rot-r" title="Rotate house clockwise (E)">↻ E</button>
+            </div>
           </div>
         </div>
 
@@ -295,10 +313,10 @@
             <span>Water</span>
             <kbd>W</kbd>
           </button>
-          <button class="cat-btn" data-cat="zoning" title="Paint Residential, Commercial &amp; Industrial zones (Z)">
-            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>
-            <span>Zoning</span>
-            <kbd>Z</kbd>
+          <button class="cat-btn" data-cat="housing" title="Place Northern Pakistan Hunza single-family houses (H)">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></svg>
+            <span>Housing</span>
+            <kbd>H</kbd>
           </button>
           <button class="cat-btn bulldoze" data-cat="bulldoze" title="Bulldoze roads, buildings, stops &amp; springs (B)">
             <svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
