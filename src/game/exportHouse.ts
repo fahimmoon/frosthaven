@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CustomRoadSegment,
   ExportHouseData,
   ExportUpgradeKey,
   ExportUpgradeState,
@@ -104,9 +105,11 @@ export class ExportWagonActor {
 
   private readonly dockPos = new THREE.Vector3();
   private readonly dockYaw: number;
+  private readonly pullOutPos = new THREE.Vector3();
   private readonly roadWaypoints: Array<{ x: number; z: number }> = [];
   private activePath: Array<{ x: number; z: number }> = [];
   private pathIdx = 0;
+  private needsRoadRoute = false;
 
   private x = 0;
   private z = 0;
@@ -146,8 +149,9 @@ export class ExportWagonActor {
     this.z = this.dockPos.z;
     this.yaw = this.dockYaw;
 
-    // Smooth departure straight forward out of Bay 1 -> highway exit beyond crater rim!
-    const pullOut = toWorld(6.35, 6.4);
+    // Smooth departure straight forward out of Bay 1 -> player's custom road network -> highway exit!
+    const pullOut = toWorld(6.35, 6.2);
+    this.pullOutPos.set(pullOut.x, 0, pullOut.z);
     const exitDirX = Math.cos(Math.atan2(pullOut.z, pullOut.x));
     const exitDirZ = Math.sin(Math.atan2(pullOut.z, pullOut.x));
     this.roadWaypoints.push(pullOut);
@@ -317,8 +321,57 @@ export class ExportWagonActor {
     this.lastDockedVisualBoxes = -1;
     this.setCargoCount(boxes, coalBoxes);
     this.activePath = [...this.roadWaypoints];
+    this.needsRoadRoute = true;
     this.pathIdx = 0;
     this.cityPauseTimer = 0;
+  }
+
+  private buildCustomRoadDeparturePath(customRoads: CustomRoadSegment[]): Array<{ x: number; z: number }> {
+    if (customRoads.length === 0) return [...this.roadWaypoints];
+    const px = this.pullOutPos.x;
+    const pz = this.pullOutPos.z;
+    // Find nearest point on any custom road to Bay 1 pull-out
+    let bestSegIdx = 0;
+    let bestDist = Infinity;
+    let bestCx = px;
+    let bestCz = pz;
+    for (let i = 0; i < customRoads.length; i++) {
+      const r = customRoads[i];
+      const dx = r.x2 - r.x1;
+      const dz = r.z2 - r.z1;
+      const l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((px - r.x1) * dx + (pz - r.z1) * dz) / l2));
+      const cx = r.x1 + t * dx;
+      const cz = r.z1 + t * dz;
+      const d = Math.hypot(px - cx, pz - cz);
+      if (d < bestDist) {
+        bestDist = d;
+        bestSegIdx = i;
+        bestCx = cx;
+        bestCz = cz;
+      }
+    }
+    if (bestDist > 20) return [...this.roadWaypoints];
+
+    const seg = customRoads[bestSegIdx];
+    const r1 = Math.hypot(seg.x1, seg.z1);
+    const r2 = Math.hypot(seg.x2, seg.z2);
+    // Drive in the Right-Hand Lane toward whichever endpoint of this road is further outward!
+    const tx = r2 >= r1 ? seg.x2 : seg.x1;
+    const tz = r2 >= r1 ? seg.z2 : seg.z1;
+    const dx = tx - bestCx;
+    const dz = tz - bestCz;
+    const len = Math.hypot(dx, dz) || 1;
+    const rx = (-dz / len) * 0.66;
+    const rz = (dx / len) * 0.66;
+    const outAng = Math.atan2(tz, tx);
+    return [
+      { x: px, z: pz },
+      { x: bestCx + rx, z: bestCz + rz },
+      { x: tx + rx, z: tz + rz },
+      { x: tx + Math.cos(outAng) * 28, z: tz + Math.sin(outAng) * 28 },
+      { x: tx + Math.cos(outAng) * 56, z: tz + Math.sin(outAng) * 56 }
+    ];
   }
 
   update(
@@ -327,8 +380,16 @@ export class ExportWagonActor {
     data: ExportHouseData,
     wagonSpeed: number,
     onDelivered: (exportId: string, boxesSent: number) => void,
-    onReturned: (exportId: string) => void
+    onReturned: (exportId: string) => void,
+    customRoads: CustomRoadSegment[] = []
   ): void {
+    if (this.needsRoadRoute) {
+      this.needsRoadRoute = false;
+      this.activePath = this.buildCustomRoadDeparturePath(customRoads);
+      this.roadWaypoints.length = 0;
+      this.roadWaypoints.push(...this.activePath);
+      this.pathIdx = 0;
+    }
     if (this.roofBeaconMat) {
       const active = data.wagonState !== 'docked';
       this.roofBeaconMat.emissiveIntensity = active ? 1.4 + Math.sin(elapsed * 12) * 1.1 : 0.45;

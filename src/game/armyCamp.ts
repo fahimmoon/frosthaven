@@ -3,6 +3,7 @@ import {
   ArmyCampData,
   ArmyCampUpgradeKey,
   ArmyCampUpgradeState,
+  CustomRoadSegment,
   WarmthBand
 } from './types';
 import { BuildingMaterials } from './buildings';
@@ -1227,21 +1228,89 @@ export class ArmyCampActor {
   }
 }
 
-const ALL_RING_RADII = [8.4, 24.8, 40.4, 55.2];
-const ALL_AVENUE_ANGLES = [
-  Math.PI * 0.25,
-  Math.PI * 0.75,
-  Math.PI * 1.25,
-  Math.PI * 1.75
-];
-const PATROL_LANE_OFFSET = 0.58; // Strict Right-Hand Traffic Lane offset from center dashed line!
+const PATROL_LANE_OFFSET = 0.66; // Strict Right-Hand Traffic Lane offset from center dashed line!
+
+interface RoadGraphNode {
+  x: number;
+  z: number;
+  neighbors: number[];
+}
+
+/**
+ * Builds a connected road graph from the player's actual drawn customRoads
+ * (merging endpoints within 1.1m and splitting at T-junctions & 4-way X-crossings).
+ */
+function buildPatrolRoadGraph(roads: CustomRoadSegment[]): RoadGraphNode[] {
+  const nodes: RoadGraphNode[] = [];
+  const getOrAdd = (x: number, z: number): number => {
+    for (let i = 0; i < nodes.length; i++) {
+      if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 1.1) return i;
+    }
+    const id = nodes.length;
+    nodes.push({ x, z, neighbors: [] });
+    return id;
+  };
+  const link = (a: number, b: number) => {
+    if (a === b) return;
+    if (!nodes[a].neighbors.includes(b)) nodes[a].neighbors.push(b);
+    if (!nodes[b].neighbors.includes(a)) nodes[b].neighbors.push(a);
+  };
+
+  // Collect split parameters t in [0, 1] along each road segment (endpoints + X-crossings + T-junctions)
+  const splits: number[][] = roads.map(() => [0, 1]);
+  for (let i = 0; i < roads.length; i++) {
+    const a = roads[i];
+    const d1x = a.x2 - a.x1;
+    const d1z = a.z2 - a.z1;
+    const l1Sq = d1x * d1x + d1z * d1z || 1;
+    for (let j = i + 1; j < roads.length; j++) {
+      const b = roads[j];
+      const d2x = b.x2 - b.x1;
+      const d2z = b.z2 - b.z1;
+      const denom = d1x * d2z - d1z * d2x;
+      if (Math.abs(denom) > 0.001) {
+        const t = ((b.x1 - a.x1) * d2z - (b.z1 - a.z1) * d2x) / denom;
+        const u = ((b.x1 - a.x1) * d1z - (b.z1 - a.z1) * d1x) / denom;
+        if (t > 0.03 && t < 0.97 && u > 0.03 && u < 0.97) {
+          splits[i].push(t);
+          splits[j].push(u);
+        }
+      }
+      // Check T-junctions where an endpoint of road j touches the middle of road i
+      for (const [px, pz] of [[b.x1, b.z1], [b.x2, b.z2]]) {
+        const t = ((px - a.x1) * d1x + (pz - a.z1) * d1z) / l1Sq;
+        if (t > 0.04 && t < 0.96) {
+          const cx = a.x1 + t * d1x;
+          const cz = a.z1 + t * d1z;
+          if (Math.hypot(px - cx, pz - cz) < 1.6) {
+            splits[i].push(t);
+          }
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < roads.length; i++) {
+    const r = roads[i];
+    const ts = splits[i].sort((x, y) => x - y);
+    let prevId = -1;
+    for (const t of ts) {
+      const id = getOrAdd(r.x1 + (r.x2 - r.x1) * t, r.z1 + (r.z2 - r.z1) * t);
+      if (prevId !== -1 && prevId !== id) {
+        link(prevId, id);
+      }
+      prevId = id;
+    }
+  }
+  return nodes;
+}
 
 /**
  * Sleek Modern 3D Arctic Police Patrol SUV Cruiser tied directly to a real assigned
  * Police Officer (`citizenId`):
- * - Navigates ALL 4 Circular Ring Roads AND ALL 4 Diagonal Avenues across the entire city,
- *   dynamically turning onto intersecting avenues & rings at 4-way intersections!
- * - Always drives strictly in the Right-Hand Traffic Lane (±0.58m from center dashed line)!
+ * - Navigates strictly along the player's actual drawn `customRoads` network,
+ *   dynamically turning at T-junctions & 4-way intersections and smoothly looping at dead ends!
+ * - Always drives strictly in the Right-Hand Traffic Lane (+0.66m right of center dashed line)!
  * - Two-tone Midnight Navy & Crisp White Police SUV with spinning alloy wheels, glowing LED
  *   headlights/taillights, and alternating flashing Red & Blue rooftop emergency lightbar!
  */
@@ -1252,9 +1321,12 @@ export class ArmyPatrolRiderActor {
   readonly patrolIndex: number;
   readonly patrolRadius: number;
 
-  private curRingIdx: number;
-  private curAveIdx: number;
-  private prevNodeKey = '';
+  private readonly campX: number;
+  private readonly campZ: number;
+  private curNodeIdx = -1;
+  private prevNodeIdx = -1;
+  private lastRoadSig = '';
+  private roadGraph: RoadGraphNode[] = [];
   private waypoints: Array<{ x: number; z: number }> = [];
   private posX = 0;
   private posZ = 0;
@@ -1270,15 +1342,13 @@ export class ArmyPatrolRiderActor {
     this.campId = data.id;
     this.citizenId = citizenId;
     this.patrolIndex = patrolIndex;
-    this.curRingIdx = 1 + (patrolIndex % 2); // Start on Middle (24.8) or Outer (40.4) ring
-    this.curAveIdx = patrolIndex % 4;
-    this.patrolRadius = ALL_RING_RADII[this.curRingIdx];
+    this.campX = data.x;
+    this.campZ = data.z;
+    this.patrolRadius = data.radius;
 
-    const startA = ALL_AVENUE_ANGLES[this.curAveIdx];
-    const startR = ALL_RING_RADII[this.curRingIdx];
-    this.posX = Math.cos(startA) * startR;
-    this.posZ = Math.sin(startA) * startR;
-    this.enqueueNextRoadSegment();
+    // Default standby position right outside Police Station until placed onto player roads
+    this.posX = data.x;
+    this.posZ = data.z;
 
     const navyMat = new THREE.MeshStandardMaterial({ color: 0x162438, roughness: 0.34, metalness: 0.52 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xeef3f8, roughness: 0.3, metalness: 0.2 });
@@ -1408,63 +1478,95 @@ export class ArmyPatrolRiderActor {
   }
 
   private enqueueNextRoadSegment(): void {
-    const candidates: Array<{ rIdx: number; aIdx: number; kind: 'arc_cw' | 'arc_ccw' | 'ave_in' | 'ave_out' }> = [
-      { rIdx: this.curRingIdx, aIdx: (this.curAveIdx + 1) % 4, kind: 'arc_cw' },
-      { rIdx: this.curRingIdx, aIdx: (this.curAveIdx + 3) % 4, kind: 'arc_ccw' }
-    ];
-    if (this.curRingIdx > 0) {
-      candidates.push({ rIdx: this.curRingIdx - 1, aIdx: this.curAveIdx, kind: 'ave_in' });
+    if (this.roadGraph.length < 2 || this.curNodeIdx < 0 || this.curNodeIdx >= this.roadGraph.length) {
+      return;
     }
-    if (this.curRingIdx < ALL_RING_RADII.length - 1) {
-      candidates.push({ rIdx: this.curRingIdx + 1, aIdx: this.curAveIdx, kind: 'ave_out' });
-    }
+    const cur = this.roadGraph[this.curNodeIdx];
+    if (cur.neighbors.length === 0) return;
 
-    // Avoid immediate U-turns back to previous intersection!
-    const valid = candidates.filter((c) => `${c.rIdx}-${c.aIdx}` !== this.prevNodeKey);
-    const pool = valid.length > 0 ? valid : candidates;
-    const choice = pool[Math.floor(Math.random() * pool.length)];
+    // Prefer continuing forward or turning onto an intersecting road; only U-turn at dead-end cul-de-sacs!
+    const forwardOptions = cur.neighbors.filter((n) => n !== this.prevNodeIdx);
+    const pool = forwardOptions.length > 0 ? forwardOptions : cur.neighbors;
+    const nextIdx = pool[Math.floor(Math.random() * pool.length)];
+    const next = this.roadGraph[nextIdx];
 
-    this.prevNodeKey = `${this.curRingIdx}-${this.curAveIdx}`;
-    const fromR = ALL_RING_RADII[this.curRingIdx];
-    const fromA = ALL_AVENUE_ANGLES[this.curAveIdx];
+    const dx = next.x - cur.x;
+    const dz = next.z - cur.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    // Right-Hand Traffic Lane in XZ (Y-up): right perpendicular of (ux, uz) is (-uz, +ux)!
+    const rx = -uz * PATROL_LANE_OFFSET;
+    const rz = ux * PATROL_LANE_OFFSET;
 
-    if (choice.kind === 'arc_cw' || choice.kind === 'arc_ccw') {
-      const dir = choice.kind === 'arc_cw' ? 1 : -1;
-      // Right-Hand Traffic Lane on circular ring road!
-      const laneR = fromR + (dir > 0 ? -PATROL_LANE_OFFSET : PATROL_LANE_OFFSET);
-      const steps = Math.max(8, Math.round((fromR * (Math.PI / 2)) / 2.2));
-      for (let i = 1; i <= steps; i++) {
-        const a = fromA + (dir * (Math.PI / 2) * i) / steps;
-        this.waypoints.push({ x: Math.cos(a) * laneR, z: Math.sin(a) * laneR });
-      }
-    } else {
-      // Turn smoothly onto the diagonal avenue in its Right-Hand Traffic Lane!
-      const toR = ALL_RING_RADII[choice.rIdx];
-      const cos = Math.cos(fromA);
-      const sin = Math.sin(fromA);
-      // Travel vector is (+cos, +sin) if outward, (-cos, -sin) if inward.
-      // Right-hand perpendicular in XZ (y-up) of (dx, dz) is (-dz, +dx)!
-      const sign = choice.kind === 'ave_out' ? 1 : -1;
-      const rx = -sin * sign * PATROL_LANE_OFFSET;
-      const rz = cos * sign * PATROL_LANE_OFFSET;
-      const steps = 6;
-      for (let i = 1; i <= steps; i++) {
-        const r = THREE.MathUtils.lerp(fromR, toR, i / steps);
-        this.waypoints.push({ x: cos * r + rx, z: sin * r + rz });
-      }
+    // If U-turning at a cul-de-sac, add a smooth rounded hub turn point!
+    if (nextIdx === this.prevNodeIdx) {
+      this.waypoints.push({ x: cur.x - ux * 0.45 + rx * 0.45, z: cur.z - uz * 0.45 + rz * 0.45 });
     }
 
-    this.curRingIdx = choice.rIdx;
-    this.curAveIdx = choice.aIdx;
+    const steps = Math.max(2, Math.ceil(len / 3.0));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      this.waypoints.push({
+        x: cur.x + dx * t + rx,
+        z: cur.z + dz * t + rz
+      });
+    }
+
+    this.prevNodeIdx = this.curNodeIdx;
+    this.curNodeIdx = nextIdx;
   }
 
   getWorldPosition(target: THREE.Vector3): THREE.Vector3 {
     return target.copy(this.group.position);
   }
 
-  update(dt: number, elapsed: number, visible: boolean, nightFactor = 0.2): void {
-    this.group.visible = visible;
-    if (!visible) return;
+  update(
+    dt: number,
+    elapsed: number,
+    visible: boolean,
+    nightFactor = 0.2,
+    customRoads: CustomRoadSegment[] = []
+  ): void {
+    this.group.visible = visible && customRoads.length > 0;
+    if (!this.group.visible) return;
+
+    const sig = customRoads.map((r) => r.id).join('|');
+    if (sig !== this.lastRoadSig) {
+      this.lastRoadSig = sig;
+      this.roadGraph = buildPatrolRoadGraph(customRoads);
+      if (this.roadGraph.length >= 2) {
+        // Snap onto the nearest road node to our current position (or Police HQ on initial spawn)
+        const refX = this.curNodeIdx === -1 ? this.campX : this.posX;
+        const refZ = this.curNodeIdx === -1 ? this.campZ : this.posZ;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < this.roadGraph.length; i++) {
+          if (this.roadGraph[i].neighbors.length === 0) continue;
+          const d = Math.hypot(this.roadGraph[i].x - refX, this.roadGraph[i].z - refZ);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        // Offset multiple patrol cruisers onto different road nodes if available
+        const startIdx = (bestIdx + this.patrolIndex) % this.roadGraph.length;
+        this.curNodeIdx = this.roadGraph[startIdx].neighbors.length > 0 ? startIdx : bestIdx;
+        this.prevNodeIdx = -1;
+        this.waypoints = [];
+        const startNode = this.roadGraph[this.curNodeIdx];
+        const firstNb = this.roadGraph[startNode.neighbors[0]];
+        if (firstNb) {
+          const dx = firstNb.x - startNode.x;
+          const dz = firstNb.z - startNode.z;
+          const len = Math.hypot(dx, dz) || 1;
+          this.posX = startNode.x + (-dz / len) * PATROL_LANE_OFFSET;
+          this.posZ = startNode.z + (dx / len) * PATROL_LANE_OFFSET;
+          this.heading = Math.atan2(dx, dz);
+        }
+        this.enqueueNextRoadSegment();
+      }
+    }
 
     if (this.waypoints.length < 2) {
       this.enqueueNextRoadSegment();
@@ -1492,7 +1594,7 @@ export class ArmyPatrolRiderActor {
       }
     }
 
-    const y = getTerrainHeight(this.posX, this.posZ);
+    const y = getTerrainHeight(this.posX, this.posZ) + 0.085;
     this.group.position.set(this.posX, y, this.posZ);
     this.group.rotation.y = this.heading;
 

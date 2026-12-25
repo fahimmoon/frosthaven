@@ -4821,7 +4821,7 @@ function animate(): void {
       (rec.armyDuty ?? 'garrison') === 'patrol' &&
       rec.activity.startsWith('Mounted cavalry patrol')
     );
-    rider.update(simDt, elapsed, active, nightFactor);
+    rider.update(simDt, elapsed, active, nightFactor, sim.customRoads);
   }
 
   // Update Horse-Drawn Export Wagons traveling between Export Depots & outside city!
@@ -4843,7 +4843,8 @@ function animate(): void {
       (exportId) => {
         sim.completeWagonReturn(exportId);
         renderInspector(true);
-      }
+      },
+      sim.customRoads
     );
   }
 
