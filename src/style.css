@@ -340,6 +340,51 @@ body,
   background: #3ee2b4;
 }
 
+.tool-btn.zone-r.active {
+  background: rgba(58, 214, 120, 0.25);
+  border-color: #3ad678;
+  color: #7df5a8;
+}
+
+.tool-btn.zone-c.active {
+  background: rgba(59, 158, 255, 0.25);
+  border-color: #3b9eff;
+  color: #8cc8ff;
+}
+
+.tool-btn.zone-i.active {
+  background: rgba(242, 183, 56, 0.25);
+  border-color: #f2b738;
+  color: #ffd97d;
+}
+
+.citizen-card {
+  position: fixed;
+  right: 12px;
+  top: 64px;
+  z-index: 12;
+  width: 224px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 22, 30, 0.88);
+  border: 1px solid rgba(62, 226, 180, 0.45);
+  backdrop-filter: blur(10px);
+}
+
+.citizen-card.hidden {
+  display: none;
+}
+
+.cit-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #9cb4ca;
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+}
+
 @media (max-width: 720px) {
   .info-views {
     top: 58px;

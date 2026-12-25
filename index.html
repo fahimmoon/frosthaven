@@ -27,8 +27,12 @@
         </div>
 
         <div class="top-stats">
-          <div class="stat-pill" title="Road graph nodes and segments">
-            <span class="stat-k">Roads</span>
+          <div class="stat-pill" title="Total citizens in memory and active walking pedestrians">
+            <span class="stat-k">Pop</span>
+            <span class="stat-v" id="stat-pop">0 · 0 walk</span>
+          </div>
+          <div class="stat-pill" title="Road graph segments and active vehicles">
+            <span class="stat-k">Traffic</span>
             <span class="stat-v" id="stat-roads">0 segs · 0 cars</span>
           </div>
           <div class="stat-pill" title="Soil reserve (digging adds soil, raising spends soil)">
@@ -66,6 +70,21 @@
         <span id="road-banner-text">Click to place road start node</span>
       </div>
 
+      <!-- Citizen Agent Inspector Card (Click any pedestrian to inspect!) -->
+      <aside class="citizen-card hidden" id="citizen-card" aria-label="Citizen inspector">
+        <div class="tele-head">
+          <span id="cit-name">Citizen</span>
+          <button class="cit-close" id="btn-cit-close" title="Close">×</button>
+        </div>
+        <div class="tele-grid">
+          <div class="tele-row"><span>Age / Edu</span><strong id="cit-edu">—</strong></div>
+          <div class="tele-row"><span>State</span><strong id="cit-state">—</strong></div>
+          <div class="tele-row"><span>Mode</span><strong id="cit-mode">—</strong></div>
+          <div class="tele-row"><span>Wealth</span><strong id="cit-wealth">$0</strong></div>
+          <div class="tele-row"><span>Happiness</span><strong id="cit-happy">0%</strong></div>
+        </div>
+      </aside>
+
       <!-- Bottom-Right Live Grid Telemetry Readout -->
       <section class="telemetry-card" id="telemetry-card" aria-label="Cursor terrain telemetry">
         <div class="tele-head">
@@ -100,6 +119,19 @@
           </button>
           <button class="tool-btn mode-toggle" id="btn-curve-mode" title="Toggle Straight vs Cubic Bezier Curve (C)">
             <span id="curve-mode-label">Straight</span><kbd>C</kbd>
+          </button>
+          <span class="dock-sep"></span>
+          <button class="tool-btn zone-r" data-zone="residential" title="Paint Residential Zone (Z)">
+            <span>Res</span><kbd>Z</kbd>
+          </button>
+          <button class="tool-btn zone-c" data-zone="commercial" title="Paint Commercial Zone (X)">
+            <span>Com</span><kbd>X</kbd>
+          </button>
+          <button class="tool-btn zone-i" data-zone="industrial" title="Paint Industrial Zone (V)">
+            <span>Ind</span><kbd>V</kbd>
+          </button>
+          <button class="tool-btn" id="btn-bus-stop" title="Place Bus Stop Shelter (B)">
+            <span>Bus Stop</span><kbd>B</kbd>
           </button>
           <span class="dock-sep"></span>
           <button class="tool-btn" data-tool="raise" title="Raise Terrain (1)">

@@ -5,6 +5,8 @@ import { InfoViewMode, TerraformTool, WorldGrid } from './world/WorldGrid';
 import { TerrainRenderer } from './world/TerrainRenderer';
 import { ROAD_SPECS, RoadDrawMode, RoadNetwork, RoadType, Vec3 } from './roads/RoadNetwork';
 import { RoadRenderer } from './roads/RoadRenderer';
+import { ZoneBuildingManager, ZoneType } from './city/ZoneBuildingManager';
+import { CitizenSystem } from './agents/CitizenSystem';
 import { TrafficManager } from './roads/TrafficManager';
 
 const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
@@ -77,32 +79,43 @@ const world = new WorldGrid();
 const terrain = new TerrainRenderer(world);
 scene.add(terrain.group);
 
-// --- Core Road Graph Stack: Nodes · Segments (Bezier) · Lanes · Zoning · A* Traffic ---
+// --- Core Road Graph, RCI Zoning, Citizen Agents & Kinematic Traffic ---
 const roadNet = new RoadNetwork(world);
 const roadRenderer = new RoadRenderer(roadNet, world);
 scene.add(roadRenderer.group);
 
-const trafficMgr = new TrafficManager(roadNet, world);
+const zoneMgr = new ZoneBuildingManager(roadNet, world);
+scene.add(zoneMgr.group);
+
+const citizenSys = new CitizenSystem(roadNet, world, zoneMgr);
+scene.add(citizenSys.group);
+
+const trafficMgr = new TrafficManager(roadNet, world, zoneMgr);
 scene.add(trafficMgr.group);
 
 // --- Interaction & UI State ---
 let activeTool: TerraformTool = 'none';
 let activeRoadType: RoadType | null = null;
+let activeZoneTool: ZoneType = 'none';
+let busStopToolActive = false;
 let roadDrawMode: RoadDrawMode = 'straight';
 let roadStartPt: Vec3 | null = null;
 let roadControlPt: Vec3 | null = null;
 let activeView: InfoViewMode = 'normal';
 let showZoning = true;
+let selectedCitizenId: number | null = null;
 
 let brushRadius = 12;
 let brushStrength = 0.8;
 let timeOfDay = 11.5;
 let isSculpting = false;
+let isZonePainting = false;
 let levelAnchorY = 5.0;
 let forestRefreshPending = false;
 let lastHitWorld: THREE.Vector3 | null = null;
 
 // --- DOM Elements ---
+const elPop = document.getElementById('stat-pop')!;
 const elRoads = document.getElementById('stat-roads')!;
 const elSoil = document.getElementById('stat-soil')!;
 const elTiles = document.getElementById('stat-tiles')!;
@@ -113,9 +126,19 @@ const elBrushStrength = document.getElementById('brush-strength') as HTMLInputEl
 const btnTilesToggle = document.getElementById('btn-tiles-toggle')!;
 const btnZoningToggle = document.getElementById('btn-zoning-toggle')!;
 const btnCurveMode = document.getElementById('btn-curve-mode')!;
+const btnBusStop = document.getElementById('btn-bus-stop')!;
 const elCurveModeLabel = document.getElementById('curve-mode-label')!;
 const elRoadBanner = document.getElementById('road-banner')!;
 const elRoadBannerText = document.getElementById('road-banner-text')!;
+
+const elCitizenCard = document.getElementById('citizen-card')!;
+const elCitName = document.getElementById('cit-name')!;
+const elCitEdu = document.getElementById('cit-edu')!;
+const elCitState = document.getElementById('cit-state')!;
+const elCitMode = document.getElementById('cit-mode')!;
+const elCitWealth = document.getElementById('cit-wealth')!;
+const elCitHappy = document.getElementById('cit-happy')!;
+const btnCitClose = document.getElementById('btn-cit-close')!;
 
 const elTeleBuildable = document.getElementById('tele-buildable')!;
 const elTeleElev = document.getElementById('tele-elev')!;
@@ -127,10 +150,31 @@ const elTeleLv = document.getElementById('tele-lv')!;
 const elTeleRes = document.getElementById('tele-res')!;
 
 function updateHeaderStats(): void {
-  elRoads.textContent = `${roadNet.segments.size} segs · ${trafficMgr.getActiveVehicleCount()} cars`;
+  elPop.textContent = `${citizenSys.getTotalPopulation()} · ${citizenSys.getActivePedestrianCount()} walk`;
+  elRoads.textContent = `${roadNet.segments.size} segs · ${trafficMgr.getActiveVehicleCount()} veh`;
   elSoil.textContent = `${world.soilBalance.toLocaleString()} m³`;
   const unlockedCount = world.unlockedTiles.filter(Boolean).length;
   elTiles.textContent = `${unlockedCount} / ${world.unlockedTiles.length}`;
+}
+
+function updateCitizenInspector(): void {
+  if (selectedCitizenId === null) {
+    elCitizenCard.classList.add('hidden');
+    return;
+  }
+  const c = citizenSys.citizens.get(selectedCitizenId);
+  if (!c) {
+    selectedCitizenId = null;
+    elCitizenCard.classList.add('hidden');
+    return;
+  }
+  elCitizenCard.classList.remove('hidden');
+  elCitName.textContent = c.name;
+  elCitEdu.textContent = `${c.age}y · ${c.education}`;
+  elCitState.textContent = c.isJaywalking ? 'Jaywalking!' : c.state.replace(/_/g, ' ');
+  elCitMode.textContent = c.mode === 'bus' ? 'City Bus (Multimodal)' : c.mode === 'car' ? 'Personal Car' : 'Walking';
+  elCitWealth.textContent = `$${Math.round(c.wealth)}`;
+  elCitHappy.textContent = `${Math.round(c.happiness)}%`;
 }
 
 function updateContourVisibility(): void {
@@ -144,18 +188,22 @@ function clearRoadPlacement(): void {
   roadRenderer.hidePreview();
 }
 
+function clearAllDockHighlights(): void {
+  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.remove('active'));
+  document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((b) => b.classList.remove('active'));
+  document.querySelectorAll<HTMLButtonElement>('[data-zone]').forEach((b) => b.classList.remove('active'));
+  btnBusStop.classList.remove('active');
+}
+
 function setTool(tool: TerraformTool): void {
   activeTool = tool;
   activeRoadType = null;
+  activeZoneTool = 'none';
+  busStopToolActive = false;
   clearRoadPlacement();
+  clearAllDockHighlights();
   elRoadBanner.classList.add('hidden');
-
-  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tool === tool);
-  });
-  document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
-    btn.classList.remove('active');
-  });
+  document.querySelector<HTMLButtonElement>(`[data-tool="${tool}"]`)?.classList.add('active');
   updateContourVisibility();
   if (tool === 'none') {
     terrain.updateBrushRing(0, 0, brushRadius, false);
@@ -165,19 +213,45 @@ function setTool(tool: TerraformTool): void {
 function setRoadType(type: RoadType): void {
   activeRoadType = type;
   activeTool = 'none';
+  activeZoneTool = 'none';
+  busStopToolActive = false;
   clearRoadPlacement();
+  clearAllDockHighlights();
   terrain.updateBrushRing(0, 0, brushRadius, false);
-
-  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
-    btn.classList.remove('active');
-  });
-  document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.roadType === type);
-  });
+  document.querySelector<HTMLButtonElement>(`[data-road-type="${type}"]`)?.classList.add('active');
 
   const spec = ROAD_SPECS[type];
   elRoadBanner.classList.remove('hidden');
   elRoadBannerText.textContent = `${spec.label} (${spec.speedKmh} km/h · ${roadDrawMode === 'curve' ? 'Curve' : 'Straight'}) · Click start point`;
+  updateContourVisibility();
+}
+
+function setZoneTool(zone: Exclude<ZoneType, 'none'>): void {
+  activeZoneTool = zone;
+  activeTool = 'none';
+  activeRoadType = null;
+  busStopToolActive = false;
+  clearRoadPlacement();
+  clearAllDockHighlights();
+  document.querySelector<HTMLButtonElement>(`[data-zone="${zone}"]`)?.classList.add('active');
+  showZoning = true;
+  roadRenderer.setShowZoningGrid(true);
+  btnZoningToggle.classList.add('active');
+  elRoadBanner.classList.remove('hidden');
+  elRoadBannerText.textContent = `Paint ${zone.toUpperCase()} Zone · Drag along road zoning cells!`;
+  updateContourVisibility();
+}
+
+function setBusStopTool(): void {
+  busStopToolActive = true;
+  activeTool = 'none';
+  activeRoadType = null;
+  activeZoneTool = 'none';
+  clearRoadPlacement();
+  clearAllDockHighlights();
+  btnBusStop.classList.add('active');
+  elRoadBanner.classList.remove('hidden');
+  elRoadBannerText.textContent = `Bus Stop · Click near 2+ road junctions to create a live Multimodal Bus Line!`;
   updateContourVisibility();
 }
 
@@ -204,12 +278,18 @@ function setInfoView(view: InfoViewMode): void {
 document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
   btn.addEventListener('click', () => setTool(btn.dataset.tool as TerraformTool));
 });
-
 document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
   btn.addEventListener('click', () => setRoadType(btn.dataset.roadType as RoadType));
 });
-
+document.querySelectorAll<HTMLButtonElement>('[data-zone]').forEach((btn) => {
+  btn.addEventListener('click', () => setZoneTool(btn.dataset.zone as Exclude<ZoneType, 'none'>));
+});
+btnBusStop.addEventListener('click', setBusStopTool);
 btnCurveMode.addEventListener('click', toggleRoadDrawMode);
+btnCitClose.addEventListener('click', () => {
+  selectedCitizenId = null;
+  updateCitizenInspector();
+});
 
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((btn) => {
   btn.addEventListener('click', () => setInfoView(btn.dataset.view as InfoViewMode));
@@ -240,15 +320,19 @@ elSunSlider.addEventListener('input', () => {
   elClock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 });
 
-// --- Raycasting, Road Placement & Terraforming ---
+// --- Raycasting, Road Placement, Zoning, Bus Stops & Terraforming ---
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
-function raycastTerrain(ev: PointerEvent): THREE.Vector3 | null {
+function setRayFromEvent(ev: PointerEvent): void {
   const rect = canvas.getBoundingClientRect();
   ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
   ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
+}
+
+function raycastTerrain(ev: PointerEvent): THREE.Vector3 | null {
+  setRayFromEvent(ev);
   const hits = raycaster.intersectObject(terrain.terrainMesh, false);
   return hits.length > 0 ? hits[0].point : null;
 }
@@ -292,17 +376,45 @@ canvas.addEventListener('pointerdown', (ev) => {
   pointerDownX = ev.clientX;
   pointerDownY = ev.clientY;
   if (ev.button === 2 && activeRoadType) {
-    // Right-click cancels current road chain cleanly (just like Cities: Skylines!)
     clearRoadPlacement();
     return;
   }
   if (ev.button !== 0) return;
 
+  // Click any walking pedestrian in Inspect mode to open the CS2 Citizen Agent Card!
+  if (activeTool === 'none' && !activeRoadType && activeZoneTool === 'none' && !busStopToolActive) {
+    setRayFromEvent(ev);
+    const citHits = raycaster.intersectObject(citizenSys.group, true);
+    const hitCit = citHits.find((h) => h.object.userData?.citizenId !== undefined);
+    if (hitCit) {
+      selectedCitizenId = hitCit.object.userData.citizenId as number;
+      updateCitizenInspector();
+      return;
+    }
+  }
+
   const pt = raycastTerrain(ev);
   if (!pt) return;
   lastHitWorld = pt;
 
-  // Clicking a map tile while Map Tiles overlay is active toggles tile unlock
+  if (busStopToolActive) {
+    const stop = zoneMgr.placeBusStopAt(pt.x, pt.z);
+    if (stop) {
+      elRoadBannerText.textContent = `Bus Stop #${stop.id} placed (${zoneMgr.busStops.length} total stops on line)!`;
+      updateHeaderStats();
+    } else {
+      elRoadBannerText.textContent = `Click closer to a ground road intersection to place a Bus Stop`;
+    }
+    return;
+  }
+
+  if (activeZoneTool !== 'none') {
+    isZonePainting = true;
+    controls.enabled = false;
+    zoneMgr.paintZoneAt(pt.x, pt.z, activeZoneTool, 7.0);
+    return;
+  }
+
   if (activeTool === 'none' && !activeRoadType && terrain.isTileOverlayVisible()) {
     const tIdx = world.getTileIndexAtWorld(pt.x, pt.z);
     world.toggleTileUnlock(tIdx);
@@ -333,7 +445,20 @@ canvas.addEventListener('pointermove', (ev) => {
   lastHitWorld = pt;
   updateTelemetryAt(pt);
 
-  // Live Road Builder Preview (Snapping + Bezier Curve + Auto-Bridge Pre-Detection!)
+  if (activeZoneTool !== 'none') {
+    const col = activeZoneTool === 'residential' ? 0x3ad678 : activeZoneTool === 'commercial' ? 0x3b9eff : 0xf2b738;
+    terrain.updateBrushRing(pt.x, pt.z, 7.0, true, col);
+    if (isZonePainting) {
+      zoneMgr.paintZoneAt(pt.x, pt.z, activeZoneTool, 7.0);
+    }
+    return;
+  }
+
+  if (busStopToolActive) {
+    terrain.updateBrushRing(pt.x, pt.z, 4.0, true, 0x1eb8a6);
+    return;
+  }
+
   if (activeRoadType) {
     const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt);
     const curPt: Vec3 = { x: snapped.x, y: snapped.y, z: snapped.z };
@@ -377,7 +502,6 @@ canvas.addEventListener('pointermove', (ev) => {
 
 canvas.addEventListener('pointerup', (ev) => {
   if (ev.button !== 0 || !activeRoadType) return;
-  // Ignore orbit drags
   if (Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY) > 7) return;
 
   const pt = raycastTerrain(ev);
@@ -397,7 +521,7 @@ canvas.addEventListener('pointerup', (ev) => {
     if (prev.valid && roadNet.commitRoad(activeRoadType, prev)) {
       roadRenderer.rebuildAll();
       terrain.rebuildForests();
-      roadStartPt = { ...prev.p3 }; // Chain next road smoothly from endpoint!
+      roadStartPt = { ...prev.p3 };
       roadControlPt = null;
       roadRenderer.updatePreview(activeRoadType, roadStartPt, null, roadStartPt, null);
       updateHeaderStats();
@@ -406,6 +530,10 @@ canvas.addEventListener('pointerup', (ev) => {
 });
 
 window.addEventListener('pointerup', () => {
+  if (isZonePainting) {
+    isZonePainting = false;
+    controls.enabled = true;
+  }
   if (isSculpting) {
     isSculpting = false;
     controls.enabled = true;
@@ -434,6 +562,10 @@ window.addEventListener('keydown', (ev) => {
   else if (k === 'e') setRoadType('arterial');
   else if (k === 'r') setRoadType('highway');
   else if (k === 'c') toggleRoadDrawMode();
+  else if (k === 'z') setZoneTool('residential');
+  else if (k === 'x') setZoneTool('commercial');
+  else if (k === 'v') setZoneTool('industrial');
+  else if (k === 'b') setBusStopTool();
   else if (k === '1') setTool('raise');
   else if (k === '2') setTool('lower');
   else if (k === '3') setTool('level');
@@ -512,15 +644,25 @@ function animate(): void {
     terrain.syncTerrainGeometry();
   }
 
-  // 4. Road Signals & A* Lane-Graph Traffic Simulation!
+  // 4. RCI Building Growth -> Citizen Agents (Decide/Mode/Pathfind/Curve) -> Kinematic Traffic!
+  const newlyGrown = zoneMgr.update(dt);
+  if (newlyGrown.length > 0) {
+    citizenSys.onNewBuildings(newlyGrown);
+  }
+
   roadNet.updateSignals(dt);
   roadRenderer.updateSignalLights();
-  trafficMgr.update(dt);
+
+  citizenSys.update(dt, elapsed, timeOfDay, (req) => trafficMgr.spawnCommuterCar(req));
+  trafficMgr.update(dt, citizenSys.getJaywalkers(), (busId, stopId) =>
+    citizenSys.handleBusAtStop(busId, stopId)
+  );
 
   statsAccum += dt;
-  if (statsAccum > 0.5) {
+  if (statsAccum > 0.4) {
     statsAccum = 0;
     updateHeaderStats();
+    updateCitizenInspector();
   }
 
   // 5. Sunlight & WASD Camera Panning

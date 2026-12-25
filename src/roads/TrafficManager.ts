@@ -7,6 +7,10 @@ import {
   RoadSegment
 } from './RoadNetwork';
 import { WorldGrid } from '../world/WorldGrid';
+import { BusStop, ZoneBuildingManager } from '../city/ZoneBuildingManager';
+import { CommuterCarRequest } from '../agents/CitizenSystem';
+
+export type VehicleKind = 'commuter' | 'bus' | 'cargo' | 'police' | 'ambient';
 
 interface RouteLeg {
   segmentId: number;
@@ -16,12 +20,19 @@ interface RouteLeg {
 
 interface TrafficVehicle {
   id: number;
+  kind: VehicleKind;
+  citizenId: number | null;
+  onArrive?: () => void;
+  busStopIdx: number;
+  busDwellTimer: number;
+  stuckTimer: number; // CS1 gridlock safety timeout -> despawn & teleport on > 12s!
+
   group: THREE.Group;
   wheels: THREE.Object3D[];
   route: RouteLeg[];
   legIdx: number;
-  distAlong: number; // meters along current segment (0 .. seg.length)
-  laneChoice: number; // 0 = inner lane, 1 = outer lane (switched only at nodes!)
+  distAlong: number;
+  laneChoice: number;
   speed: number;
   maxSpeedMult: number;
   x: number;
@@ -31,59 +42,106 @@ interface TrafficVehicle {
 }
 
 /**
- * Cities: Skylines Lane-Graph A* Traffic Engine:
- * - Computes shortest travel-time routes via A* (Highways 100 km/h > Arterials 60 > Local 40)
- * - Drives strictly along parallel cubic Bezier Right-Hand Lane tracks (ground & bridges!)
- * - Switches lanes only at RoadNodes, obeys Red/Green Traffic Lights, and maintains safe following distance!
+ * Cities: Skylines / CS2 Kinematic Curve-Following Traffic Engine:
+ * - Personal Commuter Cars (owned by real CitizenAgents, despawn into destination parking!)
+ * - City Transit Buses (multimodal loops boarding/alighting waiting pedestrian queues at Bus Stops!)
+ * - Service & Cargo Agents (Cargo Trucks between Industrial/Commercial + Police Cruisers!)
+ * - Jaywalker braking, Red/Green Traffic Light compliance, Car-Following gaps, & Gridlock Despawn safety!
  */
 export class TrafficManager {
   readonly group = new THREE.Group();
   private readonly vehicles: TrafficVehicle[] = [];
   private readonly network: RoadNetwork;
   private readonly world: WorldGrid;
+  private readonly zones: ZoneBuildingManager;
   private nextId = 1;
   private lastNetVersion = -1;
+  private serviceDispatchAccum = 0;
 
   private readonly palette = [0xd64545, 0x2d6cb5, 0xf2be38, 0xe8eef5, 0x3b8a64, 0x6b7685, 0xd97d32, 0x5c4b8a];
   private readonly glassMat = new THREE.MeshStandardMaterial({ color: 0x162436, roughness: 0.14, metalness: 0.72 });
   private readonly tireMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
   private readonly headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0c8, emissiveIntensity: 2.0 });
   private readonly tailMat = new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xd91c1c, emissiveIntensity: 1.8 });
+  private readonly busTealMat = new THREE.MeshStandardMaterial({ color: 0x1eb8a6, roughness: 0.32, metalness: 0.35 });
+  private readonly cargoAmberMat = new THREE.MeshStandardMaterial({ color: 0xd98a2b, roughness: 0.45, metalness: 0.25 });
+  private readonly policeNavyMat = new THREE.MeshStandardMaterial({ color: 0x182a44, roughness: 0.3, metalness: 0.5 });
+  private readonly redLedMat = new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff1e1e, emissiveIntensity: 2.6 });
+  private readonly blueLedMat = new THREE.MeshStandardMaterial({ color: 0x3b9eff, emissive: 0x1e78ff, emissiveIntensity: 2.6 });
 
-  constructor(network: RoadNetwork, world: WorldGrid) {
+  constructor(network: RoadNetwork, world: WorldGrid, zones: ZoneBuildingManager) {
     this.network = network;
     this.world = world;
+    this.zones = zones;
   }
 
   getActiveVehicleCount(): number {
     return this.vehicles.length;
   }
 
-  private buildCarMesh(idx: number): { group: THREE.Group; wheels: THREE.Object3D[] } {
+  getBusCount(): number {
+    return this.vehicles.filter((v) => v.kind === 'bus').length;
+  }
+
+  private buildVehicleMesh(idx: number, kind: VehicleKind): { group: THREE.Group; wheels: THREE.Object3D[] } {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: this.palette[idx % this.palette.length],
-      roughness: 0.28,
-      metalness: 0.45
-    });
-    const isVan = idx % 4 === 3;
-    const len = isVan ? 2.15 : 1.85;
-    const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(0.92, isVan ? 0.62 : 0.38, len),
-      bodyMat
-    );
-    chassis.position.y = isVan ? 0.48 : 0.34;
-    chassis.castShadow = true;
-    g.add(chassis);
+    const isBus = kind === 'bus';
+    const isCargo = kind === 'cargo';
+    const isPolice = kind === 'police';
+    const len = isBus ? 3.85 : isCargo ? 3.1 : 1.9;
+    const width = isBus ? 1.05 : isCargo ? 1.02 : 0.92;
 
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, 0.32, isVan ? 0.75 : 0.96),
-      this.glassMat
-    );
-    cabin.position.set(0, isVan ? 0.82 : 0.64, isVan ? 0.48 : -0.06);
-    g.add(cabin);
+    const bodyMat = isBus
+      ? this.busTealMat
+      : isCargo
+      ? this.cargoAmberMat
+      : isPolice
+      ? this.policeNavyMat
+      : new THREE.MeshStandardMaterial({
+          color: this.palette[idx % this.palette.length],
+          roughness: 0.28,
+          metalness: 0.45
+        });
 
-    for (const hx of [-0.3, 0.3]) {
+    if (isBus) {
+      const busBody = new THREE.Mesh(new THREE.BoxGeometry(width, 0.95, len), bodyMat);
+      busBody.position.y = 0.68;
+      busBody.castShadow = true;
+      g.add(busBody);
+      const busWin = new THREE.Mesh(new THREE.BoxGeometry(width + 0.03, 0.36, len * 0.88), this.glassMat);
+      busWin.position.y = 0.86;
+      g.add(busWin);
+    } else if (isCargo) {
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 0.72, 0.95), bodyMat);
+      cab.position.set(0, 0.56, len * 0.5 - 0.5);
+      cab.castShadow = true;
+      g.add(cab);
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(width, 0.96, len - 1.05),
+        new THREE.MeshStandardMaterial({ color: 0xe6edf4, roughness: 0.5 })
+      );
+      box.position.set(0, 0.7, -0.5);
+      box.castShadow = true;
+      g.add(box);
+    } else {
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(width, 0.38, len), bodyMat);
+      chassis.position.y = 0.34;
+      chassis.castShadow = true;
+      g.add(chassis);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(width * 0.86, 0.32, 0.96), this.glassMat);
+      cabin.position.set(0, 0.64, -0.06);
+      g.add(cabin);
+      if (isPolice) {
+        const barR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.14), this.redLedMat);
+        barR.position.set(-0.14, 0.85, 0);
+        g.add(barR);
+        const barB = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.14), this.blueLedMat);
+        barB.position.set(0.14, 0.85, 0);
+        g.add(barB);
+      }
+    }
+
+    for (const hx of [-width * 0.34, width * 0.34]) {
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), this.headMat);
       hl.position.set(hx, 0.38, len * 0.5 + 0.01);
       g.add(hl);
@@ -93,8 +151,9 @@ export class TrafficManager {
     }
 
     const wheels: THREE.Object3D[] = [];
-    for (const wx of [-0.46, 0.46]) {
-      for (const wz of [-0.56, 0.56]) {
+    const wzOff = len * 0.32;
+    for (const wx of [-width * 0.5, width * 0.5]) {
+      for (const wz of [-wzOff, wzOff]) {
         const w = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.13, 10), this.tireMat);
         w.rotation.z = Math.PI / 2;
         w.position.set(wx, 0.18, wz);
@@ -105,17 +164,85 @@ export class TrafficManager {
     return { group: g, wheels };
   }
 
+  private removeVehicleAt(index: number): void {
+    const v = this.vehicles[index];
+    this.group.remove(v.group);
+    this.vehicles.splice(index, 1);
+  }
+
+  /**
+   * Spawns a Personal Commuter Car for a real CitizenAgent (Despawns on arrival!).
+   */
+  spawnCommuterCar(req: CommuterCarRequest): boolean {
+    if (this.vehicles.length >= 42) return false;
+    const route = this.network.findRoute(req.fromNodeId, req.toNodeId);
+    if (!route || route.length === 0) return false;
+    const id = this.nextId++;
+    const { group, wheels } = this.buildVehicleMesh(id, 'commuter');
+    this.group.add(group);
+    this.vehicles.push({
+      id,
+      kind: 'commuter',
+      citizenId: req.citizenId,
+      onArrive: req.onArrive,
+      busStopIdx: 0,
+      busDwellTimer: 0,
+      stuckTimer: 0,
+      group,
+      wheels,
+      route,
+      legIdx: 0,
+      distAlong: 0.4,
+      laneChoice: id % 2,
+      speed: 2.2,
+      maxSpeedMult: 0.92 + (id % 4) * 0.05,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0
+    });
+    return true;
+  }
+
+  private spawnBusForLine(): void {
+    const stops = this.zones.busStops;
+    if (stops.length < 2) return;
+    const route = this.network.findRoute(stops[0].nodeId, stops[1].nodeId);
+    if (!route || route.length === 0) return;
+    const id = this.nextId++;
+    const { group, wheels } = this.buildVehicleMesh(id, 'bus');
+    this.group.add(group);
+    this.vehicles.push({
+      id,
+      kind: 'bus',
+      citizenId: null,
+      busStopIdx: 1,
+      busDwellTimer: 0,
+      stuckTimer: 0,
+      group,
+      wheels,
+      route,
+      legIdx: 0,
+      distAlong: 0.4,
+      laneChoice: 1, // Buses prefer outer curb lane!
+      speed: 2.0,
+      maxSpeedMult: 0.78,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0
+    });
+  }
+
   private pickRandomRoute(fromNodeId?: number): RouteLeg[] | null {
     const nodeIds = [...this.network.nodes.keys()].filter(
       (id) => (this.network.nodes.get(id)?.connectedSegments.length ?? 0) > 0
     );
     if (nodeIds.length < 2) return null;
-
     const startId =
       fromNodeId !== undefined && this.network.nodes.has(fromNodeId)
         ? fromNodeId
         : nodeIds[Math.floor(Math.random() * nodeIds.length)];
-
     for (let attempt = 0; attempt < 8; attempt++) {
       const endId = nodeIds[Math.floor(Math.random() * nodeIds.length)];
       if (endId === startId) continue;
@@ -125,22 +252,27 @@ export class TrafficManager {
     return null;
   }
 
-  private spawnVehicle(): void {
-    const route = this.pickRandomRoute();
-    if (!route) return;
+  private spawnAmbientOrService(kind: 'ambient' | 'cargo' | 'police', route?: RouteLeg[] | null): void {
+    const r = route ?? this.pickRandomRoute();
+    if (!r || r.length === 0) return;
     const id = this.nextId++;
-    const { group, wheels } = this.buildCarMesh(id);
+    const { group, wheels } = this.buildVehicleMesh(id, kind);
     this.group.add(group);
     this.vehicles.push({
       id,
+      kind,
+      citizenId: null,
+      busStopIdx: 0,
+      busDwellTimer: 0,
+      stuckTimer: 0,
       group,
       wheels,
-      route,
+      route: r,
       legIdx: 0,
-      distAlong: Math.random() * 2.0,
+      distAlong: 0.4,
       laneChoice: id % 2,
       speed: 2.0,
-      maxSpeedMult: 0.88 + (id % 5) * 0.06,
+      maxSpeedMult: kind === 'police' ? 1.15 : kind === 'cargo' ? 0.76 : 0.9,
       x: 0,
       y: 0,
       z: 0,
@@ -152,43 +284,81 @@ export class TrafficManager {
     const dir = forward ? 1 : -1;
     const matching = seg.lanes.filter((l) => l.kind === 'car' && l.direction === dir);
     if (matching.length === 0) return forward ? 1.0 : -1.0;
-    const picked = matching[laneChoice % matching.length];
-    return picked.offset;
+    return matching[laneChoice % matching.length].offset;
   }
 
-  update(dt: number): void {
-    if (this.network.version !== this.lastNetVersion) {
-      this.lastNetVersion = this.network.version;
-      // Target traffic volume scales cleanly with the road network (up to 24 vehicles!)
-      const segCount = this.network.segments.size;
-      const targetCount = segCount === 0 ? 0 : Math.min(24, Math.max(3, segCount * 2));
-      while (this.vehicles.length < targetCount) {
-        this.spawnVehicle();
-        if (this.vehicles.length === 0) break;
+  update(
+    dt: number,
+    jaywalkers: Array<{ x: number; z: number; segmentId: number }>,
+    onBusAtStop: (busId: number, stopId: number) => void
+  ): void {
+    // 1. Ensure City Transit Buses exist whenever >= 2 Bus Stops are placed!
+    const desiredBuses = this.zones.busStops.length >= 2 ? Math.min(3, Math.ceil(this.zones.busStops.length / 2)) : 0;
+    if (this.getBusCount() < desiredBuses) {
+      this.spawnBusForLine();
+    }
+
+    // 2. Dispatch Service & Cargo Agents (Cargo trucks Industrial->Commercial + Police Patrol)
+    this.serviceDispatchAccum += dt;
+    if (this.serviceDispatchAccum > 5.5 && this.vehicles.length < 36) {
+      this.serviceDispatchAccum = 0;
+      const inds = this.zones.getBuildingsByZone('industrial');
+      const coms = this.zones.getBuildingsByZone('commercial');
+      if (inds.length > 0 && coms.length > 0) {
+        const from = inds[Math.floor(Math.random() * inds.length)];
+        const to = coms[Math.floor(Math.random() * coms.length)];
+        const r = this.network.findRoute(from.nodeId, to.nodeId);
+        if (r && r.length > 0) this.spawnAmbientOrService('cargo', r);
+      }
+      if (this.network.segments.size >= 3 && this.vehicles.filter((v) => v.kind === 'police').length < 2) {
+        this.spawnAmbientOrService('police');
       }
     }
 
-    for (const v of this.vehicles) {
+    // 3. Keep light ambient highway/valley traffic flowing on newly built roads
+    if (this.network.version !== this.lastNetVersion) {
+      this.lastNetVersion = this.network.version;
+      const ambientCount = this.vehicles.filter((v) => v.kind === 'ambient').length;
+      const targetAmbient = Math.min(8, this.network.segments.size);
+      for (let k = ambientCount; k < targetAmbient; k++) {
+        this.spawnAmbientOrService('ambient');
+      }
+    }
+
+    // 4. Advance all kinematic curve-following vehicles!
+    for (let vi = this.vehicles.length - 1; vi >= 0; vi--) {
+      const v = this.vehicles[vi];
+
+      // Bus dwelling at Bus Stop to board/alight passengers!
+      if (v.busDwellTimer > 0) {
+        v.busDwellTimer -= dt;
+        continue;
+      }
+
       const leg = v.route[v.legIdx];
       const seg = leg ? this.network.segments.get(leg.segmentId) : undefined;
       if (!leg || !seg) {
-        const nextRoute = this.pickRandomRoute();
-        if (nextRoute) {
-          v.route = nextRoute;
-          v.legIdx = 0;
-          v.distAlong = 0;
-          v.laneChoice = Math.floor(Math.random() * 2);
+        if (v.kind === 'commuter' || v.kind === 'cargo') {
+          v.onArrive?.();
+          this.removeVehicleAt(vi);
+        } else {
+          const nextRoute = this.pickRandomRoute();
+          if (nextRoute) {
+            v.route = nextRoute;
+            v.legIdx = 0;
+            v.distAlong = 0;
+          }
         }
         continue;
       }
 
-      const forward = seg.startNodeId === leg.fromNodeId;
       const spec = ROAD_SPECS[seg.type];
       const laneSpeed = spec.speedKmh * 0.14 * v.maxSpeedMult;
-      const stopLineDist = Math.max(1.0, seg.length - (spec.asphaltHalfWidth + 2.4));
+      const stopLineDist = Math.max(1.0, seg.length - (spec.asphaltHalfWidth + 2.5));
 
-      // 1. Check Red/Green Traffic Light at upcoming junction node!
       let targetSpeed = laneSpeed;
+
+      // A. Red/Green Traffic Light check
       const distToStop = stopLineDist - v.distAlong;
       if (distToStop > 0 && distToStop < 6.5) {
         if (!this.network.isApproachGreen(leg.toNodeId, seg.id)) {
@@ -196,32 +366,78 @@ export class TrafficManager {
         }
       }
 
-      // 2. Check safe following distance behind any vehicle ahead in the same segment & lane!
+      // B. Car-Following gap check (same segment & lane ahead)
       for (const other of this.vehicles) {
         if (other.id === v.id) continue;
         const oLeg = other.route[other.legIdx];
         if (!oLeg || oLeg.segmentId !== leg.segmentId || oLeg.fromNodeId !== leg.fromNodeId) continue;
         if (other.laneChoice % spec.laneCountPerSide !== v.laneChoice % spec.laneCountPerSide) continue;
         const gap = other.distAlong - v.distAlong;
-        if (gap > 0 && gap < 4.8) {
-          targetSpeed = Math.min(targetSpeed, gap < 2.6 ? 0 : other.speed * 0.8);
+        const safeGap = v.kind === 'bus' ? 6.2 : 4.8;
+        if (gap > 0 && gap < safeGap) {
+          targetSpeed = Math.min(targetSpeed, gap < safeGap * 0.55 ? 0 : other.speed * 0.8);
         }
       }
 
-      // Smooth acceleration / braking
-      const accel = targetSpeed < v.speed ? 12.0 : 5.5;
+      // C. CS2 Jaywalker braking check!
+      for (const jw of jaywalkers) {
+        if (jw.segmentId === seg.id && Math.hypot(jw.x - v.x, jw.z - v.z) < 4.5) {
+          targetSpeed = 0;
+        }
+      }
+
+      const accel = targetSpeed < v.speed ? 13.0 : 5.5;
       v.speed += (targetSpeed - v.speed) * Math.min(1, dt * accel);
       if (v.speed < 0.05 && targetSpeed === 0) v.speed = 0;
+
+      // D. CS1 Gridlock Despawn Safety Timeout (never freeze the city!)
+      if (v.speed < 0.12) {
+        v.stuckTimer += dt;
+        if (v.stuckTimer > 12.0 && v.kind !== 'bus') {
+          v.onArrive?.();
+          this.removeVehicleAt(vi);
+          continue;
+        }
+      } else {
+        v.stuckTimer = 0;
+      }
 
       const step = v.speed * dt;
       v.distAlong += step;
 
-      // 3. Transition smoothly at RoadNode (Node-based lane switching!)
+      // E. Node Transition & Arrival / Despawn!
       if (v.distAlong >= seg.length) {
         v.distAlong -= seg.length;
         v.legIdx += 1;
-        v.laneChoice = Math.floor(Math.random() * 2); // Node-based lane switch!
+        v.laneChoice = v.kind === 'bus' ? 1 : Math.floor(Math.random() * 2);
+
         if (v.legIdx >= v.route.length) {
+          if (v.kind === 'commuter' || v.kind === 'cargo') {
+            v.onArrive?.();
+            this.removeVehicleAt(vi);
+            continue;
+          }
+          if (v.kind === 'bus' && this.zones.busStops.length >= 2) {
+            const stops: BusStop[] = this.zones.busStops;
+            const arrivedStop = stops[v.busStopIdx % stops.length];
+            if (arrivedStop) {
+              onBusAtStop(v.id, arrivedStop.id);
+              v.busDwellTimer = 1.6;
+            }
+            const nextStopIdx = (v.busStopIdx + 1) % stops.length;
+            const nextStop = stops[nextStopIdx];
+            const nextRoute = this.network.findRoute(leg.toNodeId, nextStop.nodeId);
+            if (nextRoute && nextRoute.length > 0) {
+              v.busStopIdx = nextStopIdx;
+              v.route = nextRoute;
+              v.legIdx = 0;
+              v.distAlong = 0;
+            } else {
+              v.legIdx = 0;
+              v.distAlong = 0;
+            }
+            continue;
+          }
           const nextRoute = this.pickRandomRoute(leg.toNodeId);
           if (nextRoute) {
             v.route = nextRoute;
@@ -234,7 +450,7 @@ export class TrafficManager {
         }
       }
 
-      // 4. Evaluate exact 3D world pose along the cubic Bezier parallel lane track!
+      // F. Evaluate exact 3D pose along cubic Bezier parallel lane curve
       const activeLeg = v.route[v.legIdx];
       const activeSeg = activeLeg ? this.network.segments.get(activeLeg.segmentId) : null;
       if (!activeSeg) continue;
@@ -257,9 +473,7 @@ export class TrafficManager {
         ? p.y + 0.14
         : this.world.sampleAtWorld(v.x, v.z).height + 0.14;
 
-      const travelX = actFwd ? ux : -ux;
-      const travelZ = actFwd ? uz : -uz;
-      const desiredYaw = Math.atan2(travelX, travelZ);
+      const desiredYaw = Math.atan2(actFwd ? ux : -ux, actFwd ? uz : -uz);
       let diff = desiredYaw - v.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -267,9 +481,7 @@ export class TrafficManager {
 
       v.group.position.set(v.x, v.y, v.z);
       v.group.rotation.y = v.yaw;
-      for (const w of v.wheels) {
-        w.rotation.x += step / 0.18;
-      }
+      for (const w of v.wheels) w.rotation.x += step / 0.18;
     }
   }
 }
