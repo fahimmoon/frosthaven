@@ -7,6 +7,7 @@ import {
   ROAD_SIDEWALK_Y_OFFSET,
   ROAD_SPECS,
   RoadNetwork,
+  RoadNode,
   RoadPreviewResult,
   RoadSegment,
   RoadType,
@@ -24,10 +25,11 @@ interface SignalLampRef {
 /**
  * Procedural 3D Cities: Skylines Road Mesh Generator:
  * - Mathematically verified +Y upward triangle winding on all extruded cubic Bezier ribbons
- * - Exact bilinear terrain height sampling every 1.25m + polygonOffset (zero z-fighting or grass clipping!)
- * - Complete solid 3D extruded Bridge Decks (asphalt, sidewalks, underside slab, fascia walls & parapets)
- *   supported by riverbed piers terminating strictly flush underneath the bridge deck slab!
- * - Seamless stitched junctions, crosswalks, markings, 3D traffic signals & terrain-hugging zoning grid!
+ * - Dynamic angle-aware setback trimming at every junction (zero X-crossing edge lines or blocking guardrails!)
+ * - Solid downward retaining side skirts on ground roads (zero hillside terrain slicing across asphalt!)
+ * - Flush concrete bridge-to-ground abutments with closed parapet end caps (zero water gaps!)
+ * - Grade-separated overpass piers automatically avoid landing inside lower ground roads!
+ * - Crosswalks & 3D Traffic Lights placed strictly on coplanar 3+ way ground intersections!
  */
 export class RoadRenderer {
   readonly group = new THREE.Group();
@@ -123,14 +125,57 @@ export class RoadRenderer {
   }
 
   /**
+   * Computes the outgoing horizontal angle of `seg` leaving `node`.
+   */
+  private getOutgoingAngle(seg: RoadSegment, nodeId: number): number {
+    const isStart = seg.startNodeId === nodeId;
+    const tan = evalCubicBezierTangent(seg.p0, seg.p1, seg.p2, seg.p3, isStart ? 0.02 : 0.98);
+    const dx = isStart ? tan.x : -tan.x;
+    const dz = isStart ? tan.z : -tan.z;
+    return Math.atan2(dz, dx);
+  }
+
+  /**
+   * Computes a dynamic angle-aware setback trim distance (in meters) at one end of a segment:
+   * - Acute Y-junctions get a larger setback so white edge lines & guardrails NEVER cross in an X!
+   * - Dead-ends (degree 1) get 0 trim.
+   */
+  private computeEndSetback(seg: RoadSegment, isStart: boolean): number {
+    const nodeId = isStart ? seg.startNodeId : seg.endNodeId;
+    const node = this.network.nodes.get(nodeId);
+    if (!node || node.connectedSegments.length < 2) return 0;
+
+    const spec = ROAD_SPECS[seg.type];
+    const myAngle = this.getOutgoingAngle(seg, nodeId);
+    let minAngle = Math.PI;
+    let maxNeighborHalf = spec.asphaltHalfWidth + spec.sidewalkWidth;
+
+    for (const otherId of node.connectedSegments) {
+      if (otherId === seg.id) continue;
+      const other = this.network.segments.get(otherId);
+      if (!other) continue;
+      const oSpec = ROAD_SPECS[other.type];
+      maxNeighborHalf = Math.max(maxNeighborHalf, oSpec.asphaltHalfWidth + oSpec.sidewalkWidth);
+      const oAngle = this.getOutgoingAngle(other, nodeId);
+      let diff = Math.abs(myAngle - oAngle);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      if (diff < minAngle) minAngle = diff;
+    }
+
+    // Smooth 2-segment straight continuation needs only small trim; acute Y-junctions get full miter trim!
+    if (node.connectedSegments.length === 2 && minAngle > Math.PI * 0.82) {
+      return 0.6;
+    }
+
+    const halfW = spec.asphaltHalfWidth + spec.sidewalkWidth;
+    const tanHalf = Math.max(0.28, Math.tan(Math.min(Math.PI * 0.48, minAngle * 0.5)));
+    const miterTrim = (maxNeighborHalf / tanHalf) * 0.72 + 0.65;
+    return Math.min(seg.length * 0.42, Math.max(halfW * 0.85, miterTrim));
+  }
+
+  /**
    * Extrudes a solid curved ribbon along a cubic Bezier between lateral offsets [offsetL, offsetR]
-   * (where offsetL < offsetR along right-normal r = (-uz, ux)).
-   *
-   * WINDING PROOF (Three.js Right-Handed Y-Up):
-   *   a = (i, offsetL), b = (i, offsetR), c = (i+1, offsetL), d = (i+1, offsetR)
-   *   (b - a) is along +r = (-uz, 0, ux)
-   *   (c - a) is along +u = (ux, 0, uz)
-   *   (b - a) × (c - a) = (0, ux^2 + uz^2, 0) = (0, +1, 0) -> GUARANTEED UPWARD +Y NORMAL!
+   * with verified +Y upward top-face winding and optional closed 3D thickness (skirts, bridge slabs, parapets)!
    */
   private extrudeBezierRibbon(
     seg: RoadSegment,
@@ -140,10 +185,11 @@ export class RoadRenderer {
     tStart: number,
     tEnd: number,
     mat: THREE.Material,
-    thickness = 0
+    thickness = 0,
+    capEnds = false
   ): THREE.Mesh {
-    const subLen = Math.max(0.5, seg.length * (tEnd - tStart));
-    const steps = Math.max(4, Math.ceil(subLen / 1.25));
+    const subLen = Math.max(0.4, seg.length * (tEnd - tStart));
+    const steps = Math.max(4, Math.ceil(subLen / 1.2));
     const positions: number[] = [];
     const indices: number[] = [];
 
@@ -160,12 +206,13 @@ export class RoadRenderer {
       const rvx = p.x + rx * offsetR;
       const rvz = p.z + rz * offsetR;
 
+      // Ground roads stay level across their full width at max(splineY, terrain) so hillsides NEVER slice over asphalt!
       const ly = seg.isBridge
         ? p.y + yOffset
-        : this.world.getInterpolatedHeight(lx, lz) + yOffset;
+        : Math.max(p.y, this.world.getInterpolatedHeight(lx, lz)) + yOffset;
       const ry = seg.isBridge
         ? p.y + yOffset
-        : this.world.getInterpolatedHeight(rvx, rvz) + yOffset;
+        : Math.max(p.y, this.world.getInterpolatedHeight(rvx, rvz)) + yOffset;
 
       positions.push(lx, ly, lz, rvx, ry, rvz);
 
@@ -179,7 +226,6 @@ export class RoadRenderer {
       }
     }
 
-    // Solid 3D extruded underside + left/right fascia walls + end caps for bridges, parapets & medians!
     if (thickness > 0) {
       const topVertCount = (steps + 1) * 2;
       for (let i = 0; i <= steps; i++) {
@@ -209,6 +255,21 @@ export class RoadRenderer {
         // Right side wall (+r outward)
         indices.push(tr, br, ntr, br, nbr, ntr);
       }
+
+      // Solid closed vertical end caps for bridge parapets & guardrails!
+      if (capEnds) {
+        const sTL = 0;
+        const sTR = 1;
+        const sBL = topVertCount;
+        const sBR = topVertCount + 1;
+        indices.push(sTL, sBL, sTR, sTR, sBL, sBR);
+
+        const eTL = steps * 2;
+        const eTR = eTL + 1;
+        const eBL = topVertCount + eTL;
+        const eBR = topVertCount + eTR;
+        indices.push(eTL, eTR, eBL, eTR, eBR, eBL);
+      }
     }
 
     const geom = new THREE.BufferGeometry();
@@ -217,37 +278,54 @@ export class RoadRenderer {
     geom.computeVertexNormals();
     const mesh = new THREE.Mesh(geom, mat);
     mesh.receiveShadow = true;
-    mesh.castShadow = seg.isBridge || thickness > 0.18;
+    mesh.castShadow = seg.isBridge || thickness > 0.2;
     return mesh;
   }
 
   /**
-   * Builds a terrain-conforming seamless junction hub disc using exact bilinear terrain height
-   * so nodes blend smoothly into every connecting segment with zero grass poking through!
+   * Builds a coplanar junction hub disc (with optional solid abutment skirt thickness so
+   * bridge-to-ground abutments NEVER show water gaps underneath!).
    */
   private buildJunctionDisc(
-    cx: number,
-    cy: number,
-    cz: number,
+    node: RoadNode,
     radius: number,
     yOffset: number,
-    isBridge: boolean,
-    mat: THREE.Material
+    mat: THREE.Material,
+    skirtThickness = 0
   ): THREE.Mesh {
     const segs = 28;
-    const baseY = isBridge ? cy + yOffset : this.world.getInterpolatedHeight(cx, cz) + yOffset;
-    const positions: number[] = [cx, baseY, cz];
+    const baseY = node.isBridge
+      ? node.y + yOffset
+      : Math.max(node.y, this.world.getInterpolatedHeight(node.x, node.z)) + yOffset;
+    const positions: number[] = [node.x, baseY, node.z];
     const indices: number[] = [];
 
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      const vx = cx + Math.cos(a) * radius;
-      const vz = cz + Math.sin(a) * radius;
-      const vy = isBridge ? cy + yOffset : this.world.getInterpolatedHeight(vx, vz) + yOffset;
+      const vx = node.x + Math.cos(a) * radius;
+      const vz = node.z + Math.sin(a) * radius;
+      const vy = baseY; // Strictly coplanar flat junction plane (zero kinks or shading seams!)
       positions.push(vx, vy, vz);
       if (i < segs) {
-        // Verified +Y upward winding
         indices.push(0, i + 2, i + 1);
+      }
+    }
+
+    if (skirtThickness > 0) {
+      const rimStart = 1;
+      const botStart = positions.length / 3;
+      for (let i = 0; i <= segs; i++) {
+        const vx = positions[(rimStart + i) * 3];
+        const vy = baseY - skirtThickness;
+        const vz = positions[(rimStart + i) * 3 + 2];
+        positions.push(vx, vy, vz);
+      }
+      for (let i = 0; i < segs; i++) {
+        const t0 = rimStart + i;
+        const t1 = rimStart + i + 1;
+        const b0 = botStart + i;
+        const b1 = botStart + i + 1;
+        indices.push(t0, t1, b0, t1, b1, b0);
       }
     }
 
@@ -261,20 +339,31 @@ export class RoadRenderer {
   }
 
   /**
-   * Rebuilds all procedural Bezier roads, stitched intersections, solid 3D bridges,
-   * riverbed piers, traffic signals, and terrain-conforming zoning grid cells!
+   * Returns true if (px, pz) falls inside any ground road's driving envelope (so overpass piers avoid lower roads!).
    */
+  private isInsideAnyGroundRoad(px: number, pz: number, excludeSegId: number): boolean {
+    for (const seg of this.network.segments.values()) {
+      if (seg.id === excludeSegId || seg.isBridge) continue;
+      const clear = ROAD_SPECS[seg.type].asphaltHalfWidth + ROAD_SPECS[seg.type].sidewalkWidth + 1.2;
+      const steps = Math.max(6, Math.ceil(seg.length / 3.0));
+      for (let i = 0; i <= steps; i++) {
+        const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, i / steps);
+        if (Math.hypot(px - p.x, pz - p.z) < clear) return true;
+      }
+    }
+    return false;
+  }
+
   rebuildAll(): void {
     this.clearGroup(this.roadsGroup, false);
     this.clearGroup(this.zoneGridGroup, false);
     this.signalLamps.length = 0;
 
-    // 1. LAYER 1: Sidewalks, Structural Bridge Deck Slabs & Outer Junction Concrete Aprons
+    // 1. LAYER 1: Sidewalks (with downward retaining skirts!), Bridge Deck Slabs & Coplanar Junction Aprons
     for (const seg of this.network.segments.values()) {
       const spec = ROAD_SPECS[seg.type];
       const totalHalf = spec.asphaltHalfWidth + spec.sidewalkWidth;
       if (seg.isBridge) {
-        // Complete solid 3D concrete bridge deck slab (top at +0.10, bottom at -0.62)
         this.roadsGroup.add(
           this.extrudeBezierRibbon(
             seg,
@@ -288,6 +377,7 @@ export class RoadRenderer {
           )
         );
       } else {
+        // Solid 0.55m downward retaining curb skirt so steep riverbanks NEVER clip through sidewalks!
         this.roadsGroup.add(
           this.extrudeBezierRibbon(
             seg,
@@ -296,34 +386,41 @@ export class RoadRenderer {
             ROAD_SIDEWALK_Y_OFFSET,
             0,
             1,
-            this.sidewalkMat
+            this.sidewalkMat,
+            0.55
           )
         );
       }
     }
+
     for (const node of this.network.nodes.values()) {
       if (node.connectedSegments.length === 0) continue;
       let maxTotal = 3.25;
+      let hasBridge = false;
+      let hasGround = false;
       for (const sid of node.connectedSegments) {
         const s = this.network.segments.get(sid);
         if (!s) continue;
+        if (s.isBridge) hasBridge = true;
+        else hasGround = true;
         const sp = ROAD_SPECS[s.type];
         maxTotal = Math.max(maxTotal, sp.asphaltHalfWidth + sp.sidewalkWidth);
       }
+      // Solid concrete abutment skirt (1.5m deep) where bridge meets ground -> ZERO water gaps!
+      const isAbutment = hasBridge && hasGround;
+      const skirt = isAbutment ? 1.55 : 0.65;
       this.roadsGroup.add(
         this.buildJunctionDisc(
-          node.x,
-          node.y,
-          node.z,
-          maxTotal,
+          node,
+          maxTotal + (isAbutment ? 0.15 : 0),
           ROAD_SIDEWALK_Y_OFFSET + 0.004,
-          node.isBridge,
-          node.isBridge ? this.concreteBridgeMat : this.sidewalkMat
+          hasBridge ? this.concreteBridgeMat : this.sidewalkMat,
+          skirt
         )
       );
     }
 
-    // 2. LAYER 2: Seamless Asphalt Carriageways & Stitched Intersection Hubs (+0.15)
+    // 2. LAYER 2: Seamless Asphalt Carriageways & Unified Coplanar Junction Asphalt Hubs (+0.15)
     for (const seg of this.network.segments.values()) {
       const spec = ROAD_SPECS[seg.type];
       this.roadsGroup.add(
@@ -347,27 +444,20 @@ export class RoadRenderer {
         maxAsphalt = Math.max(maxAsphalt, ROAD_SPECS[s.type].asphaltHalfWidth);
       }
       this.roadsGroup.add(
-        this.buildJunctionDisc(
-          node.x,
-          node.y,
-          node.z,
-          maxAsphalt + 0.03,
-          ROAD_ASPHALT_Y_OFFSET + 0.004,
-          node.isBridge,
-          this.asphaltMat
-        )
+        this.buildJunctionDisc(node, maxAsphalt + 0.04, ROAD_ASPHALT_Y_OFFSET + 0.004, this.asphaltMat)
       );
     }
 
-    // 3. LAYER 3: Markings, Medians, Bridge Parapets & Flush Riverbed Piers, Crosswalks & Signals
+    // 3. LAYER 3: Angle-Trimmed Markings, Medians, Parapets (with End Caps!), Overpass-Safe Piers & Crosswalks
     for (const seg of this.network.segments.values()) {
       const spec = ROAD_SPECS[seg.type];
-      const trimDist = Math.min(seg.length * 0.3, spec.asphaltHalfWidth + 1.3);
-      const tA = trimDist / Math.max(1, seg.length);
-      const tB = 1 - tA;
+      const trimStartDist = this.computeEndSetback(seg, true);
+      const trimEndDist = this.computeEndSetback(seg, false);
+      const tA = Math.min(0.44, trimStartDist / Math.max(1, seg.length));
+      const tB = Math.max(0.56, 1 - trimEndDist / Math.max(1, seg.length));
 
       if (tB > tA + 0.04) {
-        // Solid crisp white outer lane shoulder lines
+        // Solid crisp white outer lane shoulder lines (trimmed cleanly behind acute Y-junctions -> ZERO X-crossings!)
         const edgeX = spec.asphaltHalfWidth - 0.16;
         this.roadsGroup.add(
           this.extrudeBezierRibbon(seg, -edgeX - 0.06, -edgeX + 0.06, ROAD_MARKING_Y_OFFSET, tA, tB, this.whiteMarkMat)
@@ -377,7 +467,6 @@ export class RoadRenderer {
         );
 
         if (spec.hasMedian) {
-          // Raised landscaped arterial median or concrete highway divider
           this.roadsGroup.add(
             this.extrudeBezierRibbon(
               seg,
@@ -387,7 +476,8 @@ export class RoadRenderer {
               tA,
               tB,
               seg.type === 'highway' ? this.concreteBridgeMat : this.medianMat,
-              0.14
+              0.14,
+              true
             )
           );
           const laneDiv = 2.0;
@@ -403,7 +493,6 @@ export class RoadRenderer {
             );
           }
         } else {
-          // Dashed golden-amber center divider for 2-lane local streets
           const dashCount = Math.max(1, Math.floor((seg.length * (tB - tA)) / 2.8));
           for (let i = 0; i < dashCount; i++) {
             const d0 = tA + ((i + 0.18) / dashCount) * (tB - tA);
@@ -415,38 +504,49 @@ export class RoadRenderer {
         }
       }
 
-      // Highway steel guardrails or Bridge safety parapet walls
+      // Bridge Safety Parapets & Highway Guardrails: STRICTLY trimmed back at junctions & abutments with closed end caps!
       if (seg.type === 'highway' || seg.isBridge) {
-        const railPos = spec.asphaltHalfWidth + (seg.isBridge ? spec.sidewalkWidth - 0.12 : 0.22);
-        const railMat = seg.isBridge ? this.concreteBridgeMat : this.guardrailMat;
-        const railH = seg.isBridge ? 0.68 : 0.44;
-        this.roadsGroup.add(
-          this.extrudeBezierRibbon(
-            seg,
-            -railPos - 0.12,
-            -railPos + 0.12,
-            ROAD_SIDEWALK_Y_OFFSET + railH,
-            0,
-            1,
-            railMat,
-            railH
-          )
-        );
-        this.roadsGroup.add(
-          this.extrudeBezierRibbon(
-            seg,
-            railPos - 0.12,
-            railPos + 0.12,
-            ROAD_SIDEWALK_Y_OFFSET + railH,
-            0,
-            1,
-            railMat,
-            railH
-          )
-        );
+        const sNode = this.network.nodes.get(seg.startNodeId);
+        const eNode = this.network.nodes.get(seg.endNodeId);
+        const railTrimStart = sNode && sNode.connectedSegments.length >= 2 ? Math.max(trimStartDist, 1.4) : 0.2;
+        const railTrimEnd = eNode && eNode.connectedSegments.length >= 2 ? Math.max(trimEndDist, 1.4) : 0.2;
+        const rtA = Math.min(0.45, railTrimStart / Math.max(1, seg.length));
+        const rtB = Math.max(0.55, 1 - railTrimEnd / Math.max(1, seg.length));
+
+        if (rtB > rtA + 0.04) {
+          const railPos = spec.asphaltHalfWidth + (seg.isBridge ? spec.sidewalkWidth - 0.12 : 0.22);
+          const railMat = seg.isBridge ? this.concreteBridgeMat : this.guardrailMat;
+          const railH = seg.isBridge ? 0.68 : 0.44;
+          this.roadsGroup.add(
+            this.extrudeBezierRibbon(
+              seg,
+              -railPos - 0.12,
+              -railPos + 0.12,
+              ROAD_SIDEWALK_Y_OFFSET + railH,
+              rtA,
+              rtB,
+              railMat,
+              railH,
+              true
+            )
+          );
+          this.roadsGroup.add(
+            this.extrudeBezierRibbon(
+              seg,
+              railPos - 0.12,
+              railPos + 0.12,
+              ROAD_SIDEWALK_Y_OFFSET + railH,
+              rtA,
+              rtB,
+              railMat,
+              railH,
+              true
+            )
+          );
+        }
       }
 
-      // Bridge Piers: start deep in riverbed and terminate STRICTLY FLUSH under the deck slab (-0.62)!
+      // Bridge Piers: Flush under deck slab AND automatically skip/offset away from any lower ground road!
       if (seg.isBridge) {
         const pierCount = Math.max(1, Math.floor(seg.length / 16));
         for (let p = 1; p <= pierCount; p++) {
@@ -457,12 +557,14 @@ export class RoadRenderer {
           const rx = -tan.z / tl;
           const rz = tan.x / tl;
 
-          // Deck underside is at pt.y + ROAD_SIDEWALK_Y_OFFSET - 0.72 = pt.y - 0.62
           const deckBottomY = pt.y + ROAD_SIDEWALK_Y_OFFSET - 0.72;
           const lateralPairs = spec.asphaltHalfWidth > 2.5 ? [-spec.asphaltHalfWidth * 0.62, spec.asphaltHalfWidth * 0.62] : [0];
           for (const lat of lateralPairs) {
             const px = pt.x + rx * lat;
             const pz = pt.z + rz * lat;
+            // Never place a bridge pillar inside a lower ground road!
+            if (this.isInsideAnyGroundRoad(px, pz, seg.id)) continue;
+
             const riverbedY = this.world.getInterpolatedHeight(px, pz);
             const baseY = riverbedY - 1.8;
             const pierH = deckBottomY - baseY;
@@ -472,7 +574,6 @@ export class RoadRenderer {
               new THREE.CylinderGeometry(0.54, 0.7, pierH, 10),
               this.concreteBridgeMat
             );
-            // Exact center so top of cylinder = baseY + pierH = deckBottomY (ZERO poke-through!)
             pier.position.set(px, baseY + pierH * 0.5, pz);
             pier.castShadow = true;
             pier.receiveShadow = true;
@@ -481,13 +582,21 @@ export class RoadRenderer {
         }
       }
 
-      // Crisp White Zebra Crosswalks at 3-way & 4-way intersections
-      if (seg.type !== 'highway' && seg.length > 9.5) {
+      // Crosswalks STRICTLY on coplanar ground 3+ way intersections (NEVER on bridges or 2-segment bends!)
+      if (!seg.isBridge && seg.type !== 'highway' && seg.length > 9.5) {
         const sNode = this.network.nodes.get(seg.startNodeId);
         const eNode = this.network.nodes.get(seg.endNodeId);
+        const isGroundJunction = (n: RoadNode | undefined) =>
+          Boolean(
+            n &&
+              !n.isBridge &&
+              n.connectedSegments.length >= 3 &&
+              n.connectedSegments.every((sid) => !this.network.segments.get(sid)?.isBridge)
+          );
+
         const endpoints: Array<{ t: number }> = [];
-        if (sNode && sNode.connectedSegments.length >= 3) endpoints.push({ t: tA * 0.92 });
-        if (eNode && eNode.connectedSegments.length >= 3) endpoints.push({ t: 1 - tA * 0.92 });
+        if (isGroundJunction(sNode)) endpoints.push({ t: Math.max(0.05, tA * 0.96) });
+        if (isGroundJunction(eNode)) endpoints.push({ t: Math.min(0.95, 1 - (1 - tB) * 0.96) });
 
         for (const ep of endpoints) {
           const dtBar = 0.45 / Math.max(1, seg.length);
@@ -509,28 +618,28 @@ export class RoadRenderer {
       }
     }
 
-    // 4. 3D WORKING TRAFFIC LIGHT POLES AT SIGNALIZED INTERSECTIONS
+    // 4. 3D WORKING TRAFFIC LIGHT POLES (strictly on outer sidewalk corners of coplanar ground 3+ way junctions!)
     for (const node of this.network.nodes.values()) {
-      if (!node.hasTrafficLight) continue;
+      if (!node.hasTrafficLight || node.isBridge) continue;
       for (const sid of node.connectedSegments) {
         const seg = this.network.segments.get(sid);
-        if (!seg) continue;
+        if (!seg || seg.isBridge) continue;
         const spec = ROAD_SPECS[seg.type];
         const isStart = seg.startNodeId === node.id;
+        const trimD = this.computeEndSetback(seg, isStart) + 0.85;
         const t = isStart
-          ? Math.min(0.3, (spec.asphaltHalfWidth + 1.8) / seg.length)
-          : Math.max(0.7, 1 - (spec.asphaltHalfWidth + 1.8) / seg.length);
+          ? Math.min(0.38, trimD / Math.max(1, seg.length))
+          : Math.max(0.62, 1 - trimD / Math.max(1, seg.length));
         const pt = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
         const tan = evalCubicBezierTangent(seg.p0, seg.p1, seg.p2, seg.p3, t);
         const tl = Math.hypot(tan.x, tan.z) || 1;
         const sign = isStart ? -1 : 1;
         const rx = (-tan.z / tl) * sign;
         const rz = (tan.x / tl) * sign;
-        const px = pt.x + rx * (spec.asphaltHalfWidth + 0.75);
-        const pz = pt.z + rz * (spec.asphaltHalfWidth + 0.75);
-        const py = seg.isBridge
-          ? pt.y + ROAD_SIDEWALK_Y_OFFSET
-          : this.world.getInterpolatedHeight(px, pz) + ROAD_SIDEWALK_Y_OFFSET;
+        // Anchor strictly on the outer sidewalk behind the crosswalk!
+        const px = pt.x + rx * (spec.asphaltHalfWidth + spec.sidewalkWidth * 0.62);
+        const pz = pt.z + rz * (spec.asphaltHalfWidth + spec.sidewalkWidth * 0.62);
+        const py = Math.max(pt.y, this.world.getInterpolatedHeight(px, pz)) + ROAD_SIDEWALK_Y_OFFSET;
 
         const poleGroup = new THREE.Group();
         poleGroup.position.set(px, py, pz);
@@ -560,7 +669,7 @@ export class RoadRenderer {
       }
     }
 
-    // 5. ROAD-ATTACHED 4m x 4m ZONING GRID CELLS (exact bilinear corner terrain height!)
+    // 5. ROAD-ATTACHED 4m x 4m ZONING GRID CELLS
     this.rebuildZoneGridMesh();
   }
 

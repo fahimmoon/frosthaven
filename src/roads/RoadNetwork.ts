@@ -163,11 +163,11 @@ export function sampleRoadSurfaceY(
   wz: number,
   layerOffset = ROAD_ASPHALT_Y_OFFSET
 ): number {
+  const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
   if (seg.isBridge) {
-    const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
     return p.y + layerOffset;
   }
-  return world.getInterpolatedHeight(wx, wz) + layerOffset;
+  return Math.max(p.y, world.getInterpolatedHeight(wx, wz)) + layerOffset;
 }
 
 export function splitCubicBezier(
@@ -401,12 +401,13 @@ export class RoadNetwork {
       return { valid: false, reason: 'Too long (max 125m)', isBridge: false, p0, p1, p2, p3, length, maxSlope: 0, snapped: false };
     }
 
-    // Sample heightmap & shallow water along the spline to detect Bridges & Slope limits!
-    const samples = Math.max(10, Math.ceil(length / 2.2));
+    // Sample heightmap, shallow water, AND existing roads along the spline to detect Bridges, Overpasses & Slopes!
+    const samples = Math.max(12, Math.ceil(length / 2.0));
     let crossesWater = false;
     let maxWaterSurfaceY = 0;
+    let maxCrossedRoadY = -Infinity;
     let maxSlope = 0;
-    let prevY = this.world.sampleAtWorld(p0.x, p0.z).height;
+    let prevY = this.world.getInterpolatedHeight(p0.x, p0.z);
     let outOfBounds = false;
     const halfBound = this.world.worldSize * 0.485;
 
@@ -417,23 +418,38 @@ export class RoadNetwork {
         outOfBounds = true;
       }
       const s = this.world.sampleAtWorld(pt.x, pt.z);
+      const hInterp = this.world.getInterpolatedHeight(pt.x, pt.z);
       if (s.waterDepth > 0.22) {
         crossesWater = true;
         maxWaterSurfaceY = Math.max(maxWaterSurfaceY, s.height + s.waterDepth);
       }
+      // If forced Bridge mode crosses over an existing ground road, lift overpass deck cleanly >= 4.8m above it!
+      if (elevationMode === 'bridge' && i > 1 && i < samples - 1) {
+        for (const existing of this.segments.values()) {
+          if (existing.isBridge) continue;
+          const eSteps = Math.max(5, Math.ceil(existing.length / 4.5));
+          for (let j = 0; j <= eSteps; j++) {
+            const ep = evalCubicBezier(existing.p0, existing.p1, existing.p2, existing.p3, j / eSteps);
+            if (Math.hypot(pt.x - ep.x, pt.z - ep.z) < 4.2) {
+              const ey = this.world.getInterpolatedHeight(ep.x, ep.z);
+              if (ey > maxCrossedRoadY) maxCrossedRoadY = ey;
+            }
+          }
+        }
+      }
       if (i > 0) {
         const segStep = length / samples;
-        const grade = Math.abs(s.height - prevY) / Math.max(0.5, segStep);
+        const grade = Math.abs(hInterp - prevY) / Math.max(0.5, segStep);
         if (grade > maxSlope) maxSlope = grade;
       }
-      prevY = s.height;
+      prevY = hInterp;
     }
 
     if (outOfBounds) {
       return { valid: false, reason: 'Outside valley bounds', isBridge: false, p0, p1, p2, p3, length, maxSlope, snapped: false };
     }
 
-    // Automatic or forced Bridge elevation when crossing river water, steep gorge, or Bridge mode!
+    // Automatic or forced Bridge / Overpass elevation!
     const isBridge =
       elevationMode === 'bridge'
         ? true
@@ -441,10 +457,16 @@ export class RoadNetwork {
         ? false
         : crossesWater || maxSlope > 0.34;
     if (isBridge) {
-      const deckY = Math.max(p0.y, p3.y, maxWaterSurfaceY + 2.6, (p0.y + p3.y) * 0.5 + 2.2);
-      const midArch = Math.max(deckY, (p0.y + p3.y) * 0.5 + 2.0);
-      p1.y = midArch;
-      p2.y = midArch;
+      const overpassMinY = maxCrossedRoadY > -100 ? maxCrossedRoadY + 5.2 : 0;
+      const deckY = Math.max(
+        p0.y,
+        p3.y,
+        maxWaterSurfaceY + 2.8,
+        overpassMinY,
+        (p0.y + p3.y) * 0.5 + 2.2
+      );
+      p1.y = deckY;
+      p2.y = deckY;
     } else if (maxSlope > 0.48) {
       return { valid: false, reason: 'Slope too steep!', isBridge: false, p0, p1, p2, p3, length, maxSlope, snapped: false };
     }
@@ -557,12 +579,20 @@ export class RoadNetwork {
   }
 
   /**
-   * Detects 2D polyline crossings between a new cubic Bezier and existing segments,
-   * splitting existing segments at crossing points and returning sorted split parameters t!
+   * 3D Elevation-Aware Crossing Detection:
+   * Compares vertical height difference |yNew - yOld| at every 2D crossing point!
+   * - If |yNew - yOld| >= 3.8m -> Grade-separated OVERPASS (DO NOT split either segment or spawn a junction!)
+   * - If |yNew - yOld| <  3.8m -> True coplanar intersection (splits segment & inserts shared junction node!)
    */
-  private findAndSplitCrossings(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3): Array<{ t: number; node: RoadNode }> {
+  private findAndSplitCrossings(
+    p0: Vec3,
+    p1: Vec3,
+    p2: Vec3,
+    p3: Vec3,
+    newIsBridge: boolean
+  ): Array<{ t: number; node: RoadNode }> {
     const hits: Array<{ t: number; node: RoadNode }> = [];
-    const newSteps = 14;
+    const newSteps = 16;
     const newPts: Vec3[] = [];
     for (let i = 0; i <= newSteps; i++) {
       newPts.push(evalCubicBezier(p0, p1, p2, p3, i / newSteps));
@@ -594,6 +624,21 @@ export class RoadNetwork {
             const tNew = (i + u) / newSteps;
             const tOld = tOld1 + v * (tOld2 - tOld1);
             if (tNew > 0.05 && tNew < 0.95 && tOld > 0.06 && tOld < 0.94) {
+              const ptNew = evalCubicBezier(p0, p1, p2, p3, tNew);
+              const ptOld = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, tOld);
+              const yNew = newIsBridge
+                ? ptNew.y
+                : this.world.getInterpolatedHeight(ptNew.x, ptNew.z);
+              const yOld = seg.isBridge
+                ? ptOld.y
+                : this.world.getInterpolatedHeight(ptOld.x, ptOld.z);
+
+              // Strict 3D overpass check: >= 3.8m vertical separation OR bridge crossing ground road!
+              if (Math.abs(yNew - yOld) >= 3.8 || newIsBridge !== seg.isBridge) {
+                foundCrossing = true; // Grade-separated overpass: do NOT split!
+                continue;
+              }
+
               const crossNode = this.splitSegmentAt(seg.id, tOld);
               hits.push({ t: tNew, node: crossNode });
               foundCrossing = true;
@@ -626,8 +671,8 @@ export class RoadNetwork {
     const p1 = { ...preview.p1 };
     const p2 = { ...preview.p2 };
 
-    // Auto-split any existing segments we cross
-    const crossings = this.findAndSplitCrossings(p0, p1, p2, p3);
+    // Auto-split ONLY same-level coplanar crossings (grade-separated overpasses stay unbroken!)
+    const crossings = this.findAndSplitCrossings(p0, p1, p2, p3, preview.isBridge);
 
     // Build chained segments through any crossing nodes (and subdivide segments > 56m!)
     const addSubdividedChain = (
@@ -677,18 +722,27 @@ export class RoadNetwork {
       addSubdividedChain(curStart, endNode, curCurve[0], curCurve[1], curCurve[2], curCurve[3]);
     }
 
-    // Update Traffic Light flags & flatten terrain cleanly under every ground RoadNode!
+    // Update Traffic Light flags (STRICTLY on coplanar ground intersections with >= 3 segments, NEVER on bridges!)
+    // & flatten terrain cleanly under every ground RoadNode!
     for (const node of this.nodes.values()) {
       const deg = node.connectedSegments.length;
+      const anyBridge = node.connectedSegments.some((sid) => this.segments.get(sid)?.isBridge);
       const hasArterial = node.connectedSegments.some((sid) => this.segments.get(sid)?.type === 'arterial');
-      node.hasTrafficLight = deg >= 4 || (deg >= 3 && hasArterial);
+      // If a ground road connects to a bridge abutment, lock node to ground elevation for flush abutment!
+      const allBridge = deg > 0 && node.connectedSegments.every((sid) => this.segments.get(sid)?.isBridge);
+      node.isBridge = allBridge;
+      node.hasTrafficLight = !anyBridge && (deg >= 4 || (deg >= 3 && hasArterial));
+
       if (!node.isBridge && deg > 0) {
-        let maxR = 3.6;
+        let maxR = 4.2;
         for (const sid of node.connectedSegments) {
           const s = this.segments.get(sid);
           if (!s) continue;
           const sp = ROAD_SPECS[s.type];
-          maxR = Math.max(maxR, sp.asphaltHalfWidth + sp.sidewalkWidth + 0.8);
+          maxR = Math.max(maxR, sp.asphaltHalfWidth + sp.sidewalkWidth + 1.4);
+          // Lock connecting segment endpoint Y strictly to node.y so abutments & junctions are 100% flush!
+          if (s.startNodeId === node.id) s.p0.y = node.y;
+          if (s.endNodeId === node.id) s.p3.y = node.y;
         }
         this.deformTerrainUnderNode(node, maxR);
       }
@@ -730,14 +784,15 @@ export class RoadNetwork {
   }
 
   /**
-   * Smoothly grades/flattens the terrain heightmap directly underneath a ground road segment
-   * with clean embankment shoulders (Cities: Skylines cut-and-fill grading!).
+   * Flattens and grades the terrain heightmap across the FULL road width (outer left sidewalk
+   * to outer right sidewalk + 1.4m margin) with a smooth 2.4m sloped shoulder blend so uphill
+   * riverbanks NEVER slice diagonally across sidewalks or asphalt!
    */
   private deformTerrainUnderSegment(seg: RoadSegment): void {
     const spec = ROAD_SPECS[seg.type];
-    const flatHalf = spec.asphaltHalfWidth + spec.sidewalkWidth + 0.6;
-    const blendOuter = flatHalf + 3.6;
-    const steps = Math.max(10, Math.ceil(seg.length / 1.5));
+    const flatHalf = spec.asphaltHalfWidth + spec.sidewalkWidth + 1.4;
+    const blendOuter = flatHalf + 2.4;
+    const steps = Math.max(14, Math.ceil(seg.length / 1.1));
     const N = this.world.gridSize;
     const rCells = Math.ceil(blendOuter / this.world.cellSize) + 1;
 
@@ -755,7 +810,7 @@ export class RoadNetwork {
           const d = Math.hypot(wx - pt.x, wz - pt.z);
           if (d > blendOuter) continue;
           const idx = this.world.idx(gx, gz);
-          if (this.world.waterDepth[idx] > 0.25) continue;
+          if (this.world.waterDepth[idx] > 0.22) continue;
           const blend = d <= flatHalf ? 1.0 : 1.0 - (d - flatHalf) / (blendOuter - flatHalf);
           const smoothB = blend * blend * (3 - 2 * blend);
           this.world.height[idx] = this.world.height[idx] * (1 - smoothB) + pt.y * smoothB;
