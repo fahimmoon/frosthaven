@@ -18,41 +18,26 @@ import {
 import { ProceduralTextures } from './textures';
 
 /**
- * Deterministic crater terrain height function shared by terrain, buildings,
- * trees, walkways, and citizens so every object rests flush on snow.
+ * Cities: Skylines-style flat buildable Green Valley floor (y = 0 across the entire r < 76m city plateau!)
+ * framed by scenic rolling green hills and distant alpine mountain peaks beyond r = 76m.
  */
 export function getTerrainHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
-  const angle = Math.atan2(z, x);
-
-  // Inner settlement bowl is flat with very subtle snow-drift waves outside City Center pad
-  if (r < 8.4) {
+  if (r < 76.0) {
     return 0;
   }
+  const angle = Math.atan2(z, x);
+  const shelfT = Math.min(1, (r - 76.0) / 14.0);
+  let h = shelfT * shelfT * 3.2;
 
-  let h = 0;
-  if (r < 61.5) {
-    const t = (r - 8.4) / 53.1;
-    const drift =
-      Math.sin(x * 0.14 + z * 0.1) * 0.08 +
-      Math.cos(x * 0.09 - z * 0.16) * 0.06;
-    h = drift * Math.sin(t * Math.PI);
-    return h;
-  }
-
-  // Outer perimeter shelf & glacial crater cliffs (expanded basin for 32 spacious plots + sidewalks!)
-  const shelfT = Math.min(1, (r - 61.5) / 11);
-  h += shelfT * shelfT * 2.8;
-
-  if (r > 69) {
-    const wallT = Math.min(1, (r - 69) / 40);
+  if (r > 86.0) {
+    const wallT = Math.min(1, (r - 86.0) / 36.0);
     const ridgeNoise =
-      Math.sin(angle * 7 + 0.5) * 2.8 +
-      Math.cos(angle * 13 - 1.2) * 1.6 +
-      Math.sin(x * 0.11) * Math.cos(z * 0.11) * 2.2;
-    h += Math.pow(wallT, 1.55) * (26 + ridgeNoise);
+      Math.sin(angle * 6 + 0.4) * 3.5 +
+      Math.cos(angle * 11 - 1.1) * 2.1 +
+      Math.sin(x * 0.08) * Math.cos(z * 0.08) * 2.6;
+    h += Math.pow(wallT, 1.45) * (24 + ridgeNoise);
   }
-
   return h;
 }
 
@@ -110,8 +95,22 @@ export class ArcticEnvironment {
   private lastCustomRoadSig = '';
   private readonly sideAmenitySpots: Array<{ x: number; z: number; r: number }> = [];
   private readonly customRoadsGroup = new THREE.Group();
+  private readonly trafficGroup = new THREE.Group();
   private readonly previewGroup = new THREE.Group();
   private readonly lanternHaloMat: THREE.SpriteMaterial;
+  private trafficRoadSig = '';
+  private trafficGraph: Array<{ x: number; z: number; neighbors: number[] }> = [];
+  private trafficCars: Array<{
+    group: THREE.Group;
+    wheels: THREE.Object3D[];
+    x: number;
+    z: number;
+    heading: number;
+    curNode: number;
+    prevNode: number;
+    waypoints: Array<{ x: number; z: number }>;
+    speed: number;
+  }> = [];
 
   // Celestial Day/Night Sky Elements
   private readonly sunMesh: THREE.Mesh;
@@ -123,17 +122,17 @@ export class ArcticEnvironment {
   private readonly auroraMat: THREE.MeshBasicMaterial;
   private readonly auroraBaseY: Float32Array;
 
-  private readonly skyColor = new THREE.Color('#8db1cf');
-  private readonly fogColor = new THREE.Color('#9dbbd4');
+  private readonly skyColor = new THREE.Color('#7db8e8');
+  private readonly fogColor = new THREE.Color('#9bc9ec');
   private readonly fog: THREE.FogExp2;
   private readonly textures: ProceduralTextures;
 
-  // Pre-allocated colors to guarantee ZERO per-frame GC allocations in update()
-  private readonly cNightSky = new THREE.Color('#091322');
-  private readonly cDawnSky = new THREE.Color('#7f89b0');
-  private readonly cDuskSky = new THREE.Color('#7b5b6b');
-  private readonly cDaySky = new THREE.Color('#a4c9e4');
-  private readonly cBlizzardSky = new THREE.Color('#6f879c');
+  // Pre-allocated Cities: Skylines Daylight/Sunset/Night Sky Palette (zero per-frame GC!)
+  private readonly cNightSky = new THREE.Color('#0c172a');
+  private readonly cDawnSky = new THREE.Color('#e8a87c');
+  private readonly cDuskSky = new THREE.Color('#d98062');
+  private readonly cDaySky = new THREE.Color('#7eb9ea');
+  private readonly cBlizzardSky = new THREE.Color('#6b8299');
   private readonly cSunBase = new THREE.Color('#fff4d6');
   private readonly cSunWarm = new THREE.Color('#ff9b54');
   private readonly cSunTint = new THREE.Color();
@@ -158,21 +157,21 @@ export class ArcticEnvironment {
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
-    this.fog = new THREE.FogExp2(this.fogColor.getHex(), 0.0115);
+    this.fog = new THREE.FogExp2(this.fogColor.getHex(), 0.0028);
     scene.fog = this.fog;
     scene.background = this.skyColor;
 
-    // 1. Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight(0xbcd8f0, 0x2c3f52, 0.85);
+    // 1. Vibrant Cities: Skylines Daylight Lighting Rig
+    this.hemiLight = new THREE.HemisphereLight(0xdaf0ff, 0x3b5934, 0.98);
     scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xeef6ff, 1.55);
-    this.sunLight.position.set(34, 42, 22);
+    this.sunLight = new THREE.DirectionalLight(0xfff6e5, 1.75);
+    this.sunLight.position.set(42, 54, 28);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1536, 1536);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 165;
-    const d = 72;
+    this.sunLight.shadow.camera.far = 195;
+    const d = 82;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -180,23 +179,23 @@ export class ArcticEnvironment {
     this.sunLight.shadow.bias = -0.0005;
     scene.add(this.sunLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x6fa6d4, 0.55);
-    this.rimLight.position.set(-36, 22, -30);
+    this.rimLight = new THREE.DirectionalLight(0x8ec5f0, 0.45);
+    this.rimLight.position.set(-42, 26, -34);
     scene.add(this.rimLight);
 
-    // 2. Glacial Crater Terrain (expanded flat bowl for spacious Inner, Middle, Outer, & Rim Roads + Sidewalks!)
-    const size = 224;
+    // 2. Lush Flat Cities: Skylines Green Valley Terrain (100% flat y = 0 buildable floor!)
+    const size = 256;
     const segs = 160;
     this.terrainGeom = new THREE.PlaneGeometry(size, size, segs, segs);
     this.terrainGeom.rotateX(-Math.PI / 2);
 
     const pos = this.terrainGeom.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const cSnowBright = new THREE.Color('#eaf3fa');
-    const cSnowCool = new THREE.Color('#c7daea');
-    const cIceRock = new THREE.Color('#425569');
-    const cDarkCliff = new THREE.Color('#273545');
-    const cPackedRoad = new THREE.Color('#8e9aa6');
+    const cMeadowLight = new THREE.Color('#74a857');
+    const cMeadowRich = new THREE.Color('#588c44');
+    const cForestEdge = new THREE.Color('#477539');
+    const cMountainRock = new THREE.Color('#69736b');
+    const cPeakSnow = new THREE.Color('#e8f1f8');
     const tmpColor = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -215,40 +214,23 @@ export class ArcticEnvironment {
       const ny = normals.getY(i);
       const r = Math.hypot(x, z);
 
-      const snowVar = 0.5 + 0.5 * Math.sin(x * 0.18 + z * 0.23);
-      tmpColor.copy(cSnowCool).lerp(cSnowBright, snowVar);
+      // Subtle organic sunlit grass & meadow tone variation (ZERO baked ring roads!)
+      const grassVar = 0.5 + 0.5 * Math.sin(x * 0.065 + z * 0.055) * Math.cos(x * 0.04 - z * 0.075);
+      tmpColor.copy(cMeadowRich).lerp(cMeadowLight, grassVar);
 
-      // Steep crater canyon walls reveal slate-blue glacial rock
+      if (r > 66) {
+        const edgeT = THREE.MathUtils.clamp((r - 66) / 14, 0, 1);
+        tmpColor.lerp(cForestEdge, edgeT * 0.65);
+      }
+
+      // Steep distant alpine foothills & snowy mountain summits
       if (ny < 0.88) {
         const slopeFactor = THREE.MathUtils.clamp((0.88 - ny) / 0.34, 0, 1);
-        const rockCol = y > 12 ? cIceRock : cDarkCliff;
-        tmpColor.lerp(rockCol, slopeFactor * 0.92);
+        tmpColor.lerp(cMountainRock, slopeFactor * 0.85);
       }
-
-      // Cleared dedicated circular roads + sidewalks:
-      // 1. Inner Blvd (r=8.4), 2. Middle Ring Road (r=24.8), 3. Outer Blvd (r=40.4), 4. Rim Road (r=55.2)
-      if (r >= 6.4 && r <= 10.4) {
-        const ringBand = 1 - Math.abs(r - 8.4) / 2.0;
-        tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(ringBand, 0, 1) * 0.58);
-      } else if (r >= 22.8 && r <= 26.8) {
-        const midBand = 1 - Math.abs(r - 24.8) / 2.0;
-        tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(midBand, 0, 1) * 0.54);
-      } else if (r >= 38.4 && r <= 42.4) {
-        const outerBand = 1 - Math.abs(r - 40.4) / 2.0;
-        tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(outerBand, 0, 1) * 0.5);
-      } else if (r >= 53.3 && r <= 57.1) {
-        const rimBand = 1 - Math.abs(r - 55.2) / 1.9;
-        tmpColor.lerp(cPackedRoad, THREE.MathUtils.clamp(rimBand, 0, 1) * 0.42);
-      }
-
-      // 4 Clear Diagonal Main Avenues (45°, 135°, 225°, 315°) connecting all 4 circular roads cleanly
-      if (r >= 8.4 && r <= 55.8) {
-        const aNorm = ((Math.atan2(z, x) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
-        const distFromDiag = Math.abs(aNorm - Math.PI / 4) * r;
-        if (distFromDiag < 2.1) {
-          const aveFactor = 1 - distFromDiag / 2.1;
-          tmpColor.lerp(cPackedRoad, aveFactor * 0.48);
-        }
+      if (y > 14.5) {
+        const peakT = THREE.MathUtils.clamp((y - 14.5) / 8.5, 0, 1);
+        tmpColor.lerp(cPeakSnow, peakT * 0.9);
       }
 
       colors[i * 3] = tmpColor.r;
@@ -261,47 +243,47 @@ export class ArcticEnvironment {
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: textures.snow,
-      roughness: 0.92,
-      metalness: 0.04
+      roughness: 0.94,
+      metalness: 0.02
     });
     this.terrainMesh = new THREE.Mesh(this.terrainGeom, terrainMat);
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
 
-    // 3. Central Ring Road Curbs & Snow Banks
+    // 3. Scenic Valley Lake/River Ribbon on Outer Rim (NO Central Furnace / Plaza!)
     this.buildCentralRingAccents();
 
-    // 4. Outer Pine Forests, Glacial Ice Spires, & Boulders
+    // 4. Lush Green Valley Pine & Oak Forests along Outer Rim
     this.populatePerimeterNature();
 
-    // 5. Clickable Perimeter Coal & Timber Nodes
+    // 5. Outer Resource Nodes (Timber & Coal Deposits on Valley Rim)
     this.populateResourceNodes();
 
-    // 6. Dynamic Snowfall / Blizzard Particle Field (optimized count for locked 60 FPS)
-    const snowCount = 1600;
+    // 6. Subtle Raindrop Particle Field (only visible when weather is rain/storm — crystal clear on sunny days!)
+    const snowCount = 1200;
     this.snowPositions = new Float32Array(snowCount * 3);
     this.snowVelocities = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
-      this.snowPositions[i * 3] = (Math.random() - 0.5) * 95;
+      this.snowPositions[i * 3] = (Math.random() - 0.5) * 110;
       this.snowPositions[i * 3 + 1] = Math.random() * 34;
-      this.snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 95;
-      this.snowVelocities[i * 3] = 0.5 + Math.random() * 0.7; // wind responsiveness
-      this.snowVelocities[i * 3 + 1] = 1.6 + Math.random() * 2.2; // fall speed
-      this.snowVelocities[i * 3 + 2] = Math.random() * Math.PI * 2; // swirl phase
+      this.snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 110;
+      this.snowVelocities[i * 3] = 0.25 + Math.random() * 0.35;
+      this.snowVelocities[i * 3 + 1] = 8.5 + Math.random() * 4.5;
+      this.snowVelocities[i * 3 + 2] = Math.random() * Math.PI * 2;
     }
     const snowGeom = new THREE.BufferGeometry();
     snowGeom.setAttribute('position', new THREE.BufferAttribute(this.snowPositions, 3));
     this.snowMaterial = new THREE.PointsMaterial({
       map: textures.softParticle,
-      color: 0xf0f8ff,
-      size: 0.42,
+      color: 0xcce4ff,
+      size: 0.24,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.0,
       depthWrite: false
     });
     this.snowPoints = new THREE.Points(snowGeom, this.snowMaterial);
     this.group.add(this.snowPoints);
+    this.group.add(this.trafficGroup);
 
     // 7. Chimney Smoke & Furnace Embers
     this.smokeSpriteMat = new THREE.SpriteMaterial({
@@ -511,62 +493,22 @@ export class ArcticEnvironment {
   }
 
   private buildCentralRingAccents(): void {
-    // Blank-slate Cities: Skylines start: ZERO pre-built roads!
-    // Only the clean architectural City Center Plaza apron (r = 5.4..7.6) & warm plaza towers!
-    const sidewalkMat = new THREE.MeshStandardMaterial({
-      map: this.textures.concrete,
-      color: 0xc2ccd6,
-      roughness: 0.72
+    // 100% Open Cities: Skylines Green Valley Start — ZERO Central Furnace or Pre-Built Plaza!
+    // Add a scenic sparkling blue valley river hugging the outer southwest rim (r ~ 76..84)
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x2b7eb8,
+      roughness: 0.14,
+      metalness: 0.32,
+      transparent: true,
+      opacity: 0.88
     });
-    const steelPoleMat = new THREE.MeshStandardMaterial({
-      color: 0x262e38,
-      roughness: 0.36,
-      metalness: 0.78
-    });
-    const ledWarmMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0cc,
-      emissive: 0xffb347,
-      emissiveIntensity: 2.3
-    });
-    const thermalGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xffb357,
-      emissive: 0xff731c,
-      emissiveIntensity: 2.6
-    });
-
-    // Clean concrete City Center Plaza pedestrian ring apron (r = 5.4..7.6)
-    this.group.add(
-      this.createTerrainRingRibbon(5.4, 7.6, 64, 0.052, sidewalkMat, 0.42)
+    const riverArc = new THREE.Mesh(
+      new THREE.RingGeometry(74.5, 84.0, 48, 1, Math.PI * 0.65, Math.PI * 0.72),
+      waterMat
     );
-
-    // 4 modern architectural plaza lamps framing the City Center
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const post = this.createLanternPost(steelPoleMat, ledWarmMat, true);
-      post.position.set(Math.cos(a) * 7.25, 0, Math.sin(a) * 7.25);
-      post.rotation.y = -a + Math.PI;
-      this.group.add(post);
-    }
-
-    // 2 Modern Architectural Heated Plaza Towers
-    for (const bAngle of [Math.PI * 0.55, Math.PI * 1.55]) {
-      const bx = Math.cos(bAngle) * 5.85;
-      const bz = Math.sin(bAngle) * 5.85;
-      const heater = new THREE.Group();
-      heater.position.set(bx, 0, bz);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.45, 10), steelPoleMat);
-      base.position.y = 0.225;
-      base.castShadow = true;
-      heater.add(base);
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.15, 10), thermalGlowMat);
-      core.position.y = 1.02;
-      heater.add(core);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.24, 0.18, 10), steelPoleMat);
-      cap.position.y = 1.66;
-      cap.castShadow = true;
-      heater.add(cap);
-      this.group.add(heater);
-    }
+    riverArc.rotation.x = -Math.PI / 2;
+    riverArc.position.y = 0.04;
+    this.group.add(riverArc);
   }
 
   private createLanternPost(
@@ -608,85 +550,88 @@ export class ArcticEnvironment {
 
   private populatePerimeterNature(): void {
     const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x4b3629,
-      roughness: 0.95
+      color: 0x5c422c,
+      roughness: 0.94
     });
     const pineMat = new THREE.MeshStandardMaterial({
-      color: 0x26443d,
-      roughness: 0.88
+      color: 0x2e6638,
+      roughness: 0.86
     });
-    const snowCapMat = new THREE.MeshStandardMaterial({
-      color: 0xeaf4fc,
+    const oakMat = new THREE.MeshStandardMaterial({
+      color: 0x4b8a3f,
+      roughness: 0.84
+    });
+    const sunlitLeafMat = new THREE.MeshStandardMaterial({
+      color: 0x67a348,
       roughness: 0.82
     });
     const rockMat = new THREE.MeshStandardMaterial({
-      color: 0x455669,
+      color: 0x737b78,
       roughness: 0.9,
       flatShading: true
     });
-    const iceMat = new THREE.MeshStandardMaterial({
-      color: 0x8ad0f0,
-      emissive: 0x1a3e59,
-      emissiveIntensity: 0.25,
-      roughness: 0.22,
-      metalness: 0.15,
-      flatShading: true
-    });
 
-    // Seeded pseudo-random helper for repeatable pleasing layout
+    // Seeded pseudo-random helper for repeatable lush green valley forest rim
     let seed = 4219;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
-    // Snow-laden spruce trees along expanded outer perimeter (r = 62..82)
-    for (let i = 0; i < 120; i++) {
+    // Lush green pines & deciduous oak trees along the outer valley foothills (r = 76..98)
+    for (let i = 0; i < 140; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 62.2 + rand() * 20.0;
+      // Keep the scenic river channel open on the southwest arc
+      if (angle > Math.PI * 0.62 && angle < Math.PI * 1.40) continue;
+      const radius = 76.5 + rand() * 21.0;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const y = getTerrainHeight(x, z);
 
-      const scale = 0.75 + rand() * 0.95;
+      const scale = 0.8 + rand() * 1.05;
       const tree = new THREE.Group();
-      tree.position.set(x, y - 0.12, z);
+      tree.position.set(x, y - 0.1, z);
 
       const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, 1.3 * scale, 6),
+        new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, 1.4 * scale, 6),
         trunkMat
       );
-      trunk.position.y = 0.65 * scale;
+      trunk.position.y = 0.7 * scale;
       trunk.castShadow = true;
       tree.add(trunk);
 
-      // 3 tiered snowy boughs
-      const tiers = [
-        { y: 1.75, r: 1.45, h: 2.0 },
-        { y: 2.95, r: 1.12, h: 1.75 },
-        { y: 4.0, r: 0.72, h: 1.45 }
-      ];
-      for (const tier of tiers) {
-        const foliage = new THREE.Mesh(
-          new THREE.ConeGeometry(tier.r * scale, tier.h * scale, 7),
-          pineMat
+      if (i % 3 === 0) {
+        // Lush Deciduous Parkland Oak Tree
+        const crown = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(1.45 * scale, 1),
+          i % 6 === 0 ? sunlitLeafMat : oakMat
         );
-        foliage.position.y = tier.y * scale;
-        foliage.castShadow = true;
-        foliage.receiveShadow = true;
-        tree.add(foliage);
-
-        const cap = new THREE.Mesh(
-          new THREE.ConeGeometry(tier.r * 0.92 * scale, tier.h * 0.44 * scale, 7),
-          snowCapMat
-        );
-        cap.position.y = (tier.y + tier.h * 0.31) * scale;
-        cap.receiveShadow = true;
-        tree.add(cap);
+        crown.position.y = 2.35 * scale;
+        crown.scale.set(1.1, 0.92, 1.05);
+        crown.castShadow = true;
+        crown.receiveShadow = true;
+        tree.add(crown);
+      } else {
+        // Vibrant Green Valley Pine Tree
+        const tiers = [
+          { y: 1.75, r: 1.45, h: 2.0 },
+          { y: 2.95, r: 1.12, h: 1.75 },
+          { y: 4.0, r: 0.72, h: 1.45 }
+        ];
+        for (const tier of tiers) {
+          const foliage = new THREE.Mesh(
+            new THREE.ConeGeometry(tier.r * scale, tier.h * scale, 7),
+            pineMat
+          );
+          foliage.position.y = tier.y * scale;
+          foliage.castShadow = true;
+          foliage.receiveShadow = true;
+          tree.add(foliage);
+        }
       }
 
-      const tiltX = (rand() - 0.5) * 0.08;
-      const tiltZ = (rand() - 0.5) * 0.08;
+      const tiltX = (rand() - 0.5) * 0.06;
+      const tiltZ = (rand() - 0.5) * 0.06;
       tree.rotation.set(tiltX, rand() * Math.PI * 2, tiltZ);
       this.group.add(tree);
       this.trees.push({
@@ -697,34 +642,21 @@ export class ArcticEnvironment {
       });
     }
 
-    // Frozen boulders & jagged glacial ice spires along expanded rim
-    for (let i = 0; i < 46; i++) {
+    // Natural valley granite boulders along the outer hills
+    for (let i = 0; i < 32; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 61.6 + rand() * 20;
+      const radius = 77.0 + rand() * 19;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const y = getTerrainHeight(x, z);
-
-      const isIce = i % 3 === 0;
-      if (isIce) {
-        const spire = new THREE.Mesh(
-          new THREE.ConeGeometry(0.65 + rand() * 0.9, 2.6 + rand() * 3.2, 5),
-          iceMat
-        );
-        spire.position.set(x, y + 1.0, z);
-        spire.rotation.set((rand() - 0.5) * 0.3, rand() * Math.PI, (rand() - 0.5) * 0.35);
-        spire.castShadow = true;
-        this.group.add(spire);
-      } else {
-        const s = 0.7 + rand() * 1.4;
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
-        rock.scale.set(1.2, 0.65, 0.95);
-        rock.position.set(x, y + s * 0.25, z);
-        rock.rotation.set(rand(), rand(), rand());
-        rock.castShadow = true;
-        rock.receiveShadow = true;
-        this.group.add(rock);
-      }
+      const s = 0.75 + rand() * 1.4;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+      rock.scale.set(1.25, 0.65, 0.95);
+      rock.position.set(x, y + s * 0.24, z);
+      rock.rotation.set(rand(), rand(), rand());
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      this.group.add(rock);
     }
   }
 
@@ -1820,152 +1752,206 @@ export class ArcticEnvironment {
     prisons: PrisonData[] = [],
     greenhouses: GreenhouseData[] = []
   ): void {
-    const pos = this.terrainGeom.attributes.position;
-    const col = this.terrainGeom.attributes.color;
-    const warmSoil = new THREE.Color('#788492');
-    const frostSlate = new THREE.Color('#9eaab8');
-    const tmp = new THREE.Color();
+    // Cities: Skylines Green Valley — keep vibrant sunlit meadow grass intact!
+    void furnaceMeltRadius;
+    void dorms;
+    void hunterLodges;
+    void cookhouses;
+    void sawmills;
+    void carpentries;
+    void exportHouses;
+    void hospitals;
+    void coalMines;
+    void coalRefineries;
+    void armyCamps;
+    void prisons;
+    void greenhouses;
+  }
 
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const r = Math.hypot(x, z);
-
-      tmp.setRGB(
-        this.baseVertexColors[i * 3],
-        this.baseVertexColors[i * 3 + 1],
-        this.baseVertexColors[i * 3 + 2]
-      );
-
-      let melt = 0;
-      if (r < furnaceMeltRadius) {
-        const f = 1 - r / furnaceMeltRadius;
-        melt = Math.max(melt, Math.pow(f, 1.35) * 0.85);
-      }
-
-      for (const dorm of dorms) {
-        const meltRadius =
-          4.4 +
-          (dorm.exterior.porch - 1) * 1.2 +
-          (dorm.exterior.yard - 1) * 0.75 +
-          (dorm.exterior.chimney - 1) * 0.45 +
-          (dorm.exterior.roof - 1) * 0.35 +
-          (dorm.exterior.walls - 1) * 0.3;
-        const dist = Math.hypot(x - dorm.x, z - dorm.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.58 + dorm.tier * 0.12));
+  /**
+   * Live Cities: Skylines Civilian Traffic Simulation:
+   * Spawns modern sedans, SUVs, yellow taxis, and vans that drive strictly in the Right-Hand Lane
+   * along your drawn `customRoads` network, turning cleanly at T-junctions & 4-way intersections!
+   */
+  updateTraffic(dt: number, elapsed: number, customRoads: CustomRoadSegment[]): void {
+    const sig = customRoads.map((r) => r.id).join('|');
+    if (sig !== this.trafficRoadSig) {
+      this.trafficRoadSig = sig;
+      // Rebuild traffic road graph
+      const nodes: Array<{ x: number; z: number; neighbors: number[] }> = [];
+      const getOrAdd = (x: number, z: number): number => {
+        for (let i = 0; i < nodes.length; i++) {
+          if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 1.1) return i;
+        }
+        const id = nodes.length;
+        nodes.push({ x, z, neighbors: [] });
+        return id;
+      };
+      const link = (a: number, b: number) => {
+        if (a === b) return;
+        if (!nodes[a].neighbors.includes(b)) nodes[a].neighbors.push(b);
+        if (!nodes[b].neighbors.includes(a)) nodes[b].neighbors.push(a);
+      };
+      const splits: number[][] = customRoads.map(() => [0, 1]);
+      for (let i = 0; i < customRoads.length; i++) {
+        const a = customRoads[i];
+        const d1x = a.x2 - a.x1;
+        const d1z = a.z2 - a.z1;
+        const l1Sq = d1x * d1x + d1z * d1z || 1;
+        for (let j = i + 1; j < customRoads.length; j++) {
+          const b = customRoads[j];
+          const d2x = b.x2 - b.x1;
+          const d2z = b.z2 - b.z1;
+          const denom = d1x * d2z - d1z * d2x;
+          if (Math.abs(denom) > 0.001) {
+            const t = ((b.x1 - a.x1) * d2z - (b.z1 - a.z1) * d2x) / denom;
+            const u = ((b.x1 - a.x1) * d1z - (b.z1 - a.z1) * d1x) / denom;
+            if (t > 0.03 && t < 0.97 && u > 0.03 && u < 0.97) {
+              splits[i].push(t);
+              splits[j].push(u);
+            }
+          }
+          for (const [px, pz] of [[b.x1, b.z1], [b.x2, b.z2]]) {
+            const t = ((px - a.x1) * d1x + (pz - a.z1) * d1z) / l1Sq;
+            if (t > 0.04 && t < 0.96 && Math.hypot(px - (a.x1 + t * d1x), pz - (a.z1 + t * d1z)) < 1.6) {
+              splits[i].push(t);
+            }
+          }
         }
       }
-
-      for (const lodge of hunterLodges) {
-        const meltRadius = 4.6 + (lodge.upgrades.exterior - 1) * 1.1 + (lodge.upgrades.hearth - 1) * 0.5;
-        const dist = Math.hypot(x - lodge.x, z - lodge.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.55 + lodge.tier * 0.12));
+      for (let i = 0; i < customRoads.length; i++) {
+        const r = customRoads[i];
+        const ts = splits[i].sort((x, y) => x - y);
+        let prev = -1;
+        for (const t of ts) {
+          const id = getOrAdd(r.x1 + (r.x2 - r.x1) * t, r.z1 + (r.z2 - r.z1) * t);
+          if (prev !== -1 && prev !== id) link(prev, id);
+          prev = id;
         }
       }
+      this.trafficGraph = nodes;
 
-      for (const ch of cookhouses) {
-        const meltRadius = 4.8 + (ch.upgrades.exterior - 1) * 1.1 + (ch.upgrades.kitchen - 1) * 0.55;
-        const dist = Math.hypot(x - ch.x, z - ch.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.58 + ch.tier * 0.12));
+      // Target civilian car count scales with drawn road network (up to 12 smooth cars!)
+      const targetCars = customRoads.length === 0 ? 0 : Math.min(12, Math.max(2, customRoads.length * 2));
+      const palette = [0xd64545, 0x2d6cb5, 0xf2be38, 0xe8eef5, 0x3b8a64, 0x6b7685, 0xd97d32];
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x162436, roughness: 0.14, metalness: 0.72 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0c8, emissiveIntensity: 2.0 });
+      const tailMat = new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xd91c1c, emissiveIntensity: 1.8 });
+
+      while (this.trafficCars.length < targetCars && this.trafficGraph.length >= 2) {
+        const idx = this.trafficCars.length;
+        const startNodeIdx = idx % this.trafficGraph.length;
+        const startNode = this.trafficGraph[startNodeIdx];
+        if (startNode.neighbors.length === 0) break;
+
+        const carGroup = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: palette[idx % palette.length],
+          roughness: 0.3,
+          metalness: 0.48
+        });
+        const isVan = idx % 4 === 3;
+        const chassis = new THREE.Mesh(
+          new THREE.BoxGeometry(0.84, isVan ? 0.56 : 0.34, isVan ? 1.85 : 1.62),
+          bodyMat
+        );
+        chassis.position.y = isVan ? 0.44 : 0.32;
+        chassis.castShadow = true;
+        carGroup.add(chassis);
+        const cabin = new THREE.Mesh(
+          new THREE.BoxGeometry(0.74, 0.28, isVan ? 0.65 : 0.86),
+          glassMat
+        );
+        cabin.position.set(0, isVan ? 0.74 : 0.6, isVan ? 0.45 : -0.06);
+        carGroup.add(cabin);
+        for (const hx of [-0.28, 0.28]) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), headMat);
+          hl.position.set(hx, 0.36, (isVan ? 1.85 : 1.62) * 0.5 + 0.01);
+          carGroup.add(hl);
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.04), tailMat);
+          tl.position.set(hx, 0.36, -(isVan ? 1.85 : 1.62) * 0.5 - 0.01);
+          carGroup.add(tl);
         }
-      }
-
-      for (const sm of sawmills) {
-        const meltRadius = 4.6 + (sm.upgrades.exterior - 1) * 1.0 + (sm.upgrades.hearth - 1) * 0.45;
-        const dist = Math.hypot(x - sm.x, z - sm.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.52 + sm.tier * 0.11));
+        const wheels: THREE.Object3D[] = [];
+        for (const wx of [-0.42, 0.42]) {
+          for (const wz of [-0.5, 0.5]) {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), tireMat);
+            w.rotation.z = Math.PI / 2;
+            w.position.set(wx, 0.17, wz);
+            carGroup.add(w);
+            wheels.push(w);
+          }
         }
+        this.trafficGroup.add(carGroup);
+        this.trafficCars.push({
+          group: carGroup,
+          wheels,
+          x: startNode.x,
+          z: startNode.z,
+          heading: 0,
+          curNode: startNodeIdx,
+          prevNode: -1,
+          waypoints: [],
+          speed: 3.4 + (idx % 4) * 0.55
+        });
       }
-
-      for (const cp of carpentries) {
-        const meltRadius = 4.6 + (cp.upgrades.exterior - 1) * 1.0 + (cp.upgrades.kiln - 1) * 0.5;
-        const dist = Math.hypot(x - cp.x, z - cp.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.55 + cp.tier * 0.12));
-        }
-      }
-
-      for (const eh of exportHouses) {
-        const meltRadius = 4.8 + (eh.upgrades.exterior - 1) * 1.1;
-        const dist = Math.hypot(x - eh.x, z - eh.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.56 + eh.tier * 0.12));
-        }
-      }
-
-      for (const h of hospitals) {
-        const meltRadius = 5.8 + (h.upgrades.exterior - 1) * 1.25;
-        const dist = Math.hypot(x - h.x, z - h.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.18) * (0.64 + h.tier * 0.12));
-        }
-      }
-
-      for (const cm of coalMines) {
-        const meltRadius = 4.6 + (cm.upgrades.exterior - 1) * 1.05;
-        const dist = Math.hypot(x - cm.x, z - cm.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.55 + cm.tier * 0.12));
-        }
-      }
-
-      for (const cr of coalRefineries) {
-        const meltRadius = 5.3 + (cr.upgrades.exterior - 1) * 1.2;
-        const dist = Math.hypot(x - cr.x, z - cr.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.18) * (0.62 + cr.tier * 0.12));
-        }
-      }
-
-      for (const ac of armyCamps) {
-        const meltRadius = 5.2 + (ac.upgrades.exterior - 1) * 1.15;
-        const dist = Math.hypot(x - ac.x, z - ac.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.58 + ac.tier * 0.12));
-        }
-      }
-
-      for (const pr of prisons) {
-        const meltRadius = 4.9 + (pr.upgrades.exterior - 1) * 1.1;
-        const dist = Math.hypot(x - pr.x, z - pr.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.2) * (0.54 + pr.tier * 0.12));
-        }
-      }
-
-      for (const gh of greenhouses) {
-        const meltRadius = 5.6 + (gh.upgrades.exterior - 1) * 1.25;
-        const dist = Math.hypot(x - gh.x, z - gh.z);
-        if (dist < meltRadius) {
-          const f = 1 - dist / meltRadius;
-          melt = Math.max(melt, Math.pow(f, 1.15) * (0.64 + gh.tier * 0.12));
-        }
-      }
-
-      if (melt > 0.01) {
-        const target = melt > 0.45 ? warmSoil : frostSlate;
-        tmp.lerp(target, Math.min(0.88, melt));
-      }
-
-      col.setXYZ(i, tmp.r, tmp.g, tmp.b);
     }
 
-    col.needsUpdate = true;
+    if (this.trafficGraph.length < 2) return;
+    const laneOffset = 0.68;
+
+    for (const car of this.trafficCars) {
+      if (car.waypoints.length === 0) {
+        const cur = this.trafficGraph[car.curNode];
+        if (!cur || cur.neighbors.length === 0) continue;
+        const forward = cur.neighbors.filter((n) => n !== car.prevNode);
+        const pool = forward.length > 0 ? forward : cur.neighbors;
+        const nextIdx = pool[Math.floor(Math.random() * pool.length)];
+        const next = this.trafficGraph[nextIdx];
+        const dx = next.x - cur.x;
+        const dz = next.z - cur.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const ux = dx / len;
+        const uz = dz / len;
+        const rx = -uz * laneOffset;
+        const rz = ux * laneOffset;
+        if (nextIdx === car.prevNode) {
+          car.waypoints.push({ x: cur.x - ux * 0.45 + rx * 0.45, z: cur.z - uz * 0.45 + rz * 0.45 });
+        }
+        const steps = Math.max(2, Math.ceil(len / 3.2));
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          car.waypoints.push({ x: cur.x + dx * t + rx, z: cur.z + dz * t + rz });
+        }
+        car.prevNode = car.curNode;
+        car.curNode = nextIdx;
+      }
+
+      const wp = car.waypoints[0];
+      if (!wp) continue;
+      const dx = wp.x - car.x;
+      const dz = wp.z - car.z;
+      const dist = Math.hypot(dx, dz);
+      const step = car.speed * dt;
+      if (dist <= Math.max(0.25, step)) {
+        car.x = wp.x;
+        car.z = wp.z;
+        car.waypoints.shift();
+      } else {
+        car.x += (dx / dist) * step;
+        car.z += (dz / dist) * step;
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = targetYaw - car.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        car.heading += diff * Math.min(1, dt * 8.5);
+      }
+      car.group.position.set(car.x, getTerrainHeight(car.x, car.z) + 0.06, car.z);
+      car.group.rotation.y = car.heading;
+      for (const w of car.wheels) w.rotation.x += step / 0.17;
+    }
+    void elapsed;
   }
 
   spawnSmoke(x: number, y: number, z: number, scale = 0.65): void {
@@ -2037,18 +2023,18 @@ export class ArcticEnvironment {
     const twilightFactor = Math.exp(-Math.pow((sunElev - 0.02) / 0.2, 2));
     const isDawn = timeOfDay < 12;
 
-    const stormFactor = weather === 'blizzard' ? 1 : weather === 'snowfall' ? 0.42 : 0;
+    const stormFactor = weather === 'blizzard' ? 0.65 : weather === 'snowfall' ? 0.25 : 0;
 
-    // Sky & fog palette (zero allocations per frame!)
+    // Sky & fog palette (crystal-clear Cities: Skylines visibility!)
     this.skyColor.copy(this.cNightSky).lerp(this.cDaySky, dayFactor);
-    this.skyColor.lerp(isDawn ? this.cDawnSky : this.cDuskSky, twilightFactor * 0.62);
-    this.skyColor.lerp(this.cBlizzardSky, stormFactor * 0.65);
+    this.skyColor.lerp(isDawn ? this.cDawnSky : this.cDuskSky, twilightFactor * 0.58);
+    this.skyColor.lerp(this.cBlizzardSky, stormFactor * 0.55);
 
     this.fogColor.copy(this.skyColor);
     this.fog.color.copy(this.fogColor);
-    const baseFog = THREE.MathUtils.lerp(0.0076, 0.0112, nightFactor);
+    const baseFog = THREE.MathUtils.lerp(0.0024, 0.0046, nightFactor);
     this.fog.density =
-      baseFog + (weather === 'blizzard' ? 0.015 : weather === 'snowfall' ? 0.0036 : 0);
+      baseFog + (weather === 'blizzard' ? 0.0045 : weather === 'snowfall' ? 0.0014 : 0);
 
     // Orbiting Sun & Moon Celestial Bodies
     const skyOrbitR = 112;
@@ -2109,41 +2095,38 @@ export class ArcticEnvironment {
     this.lanternHaloMat.opacity =
       THREE.MathUtils.lerp(0.14, 0.56, nightFactor) + stormFactor * 0.16;
 
-    // 2. Wind-driven Snow Particles
-    const windX = weather === 'blizzard' ? 14.5 : weather === 'snowfall' ? 4.2 : 1.1;
-    const windZ = weather === 'blizzard' ? 6.2 : weather === 'snowfall' ? 1.8 : 0.4;
-    const fallMult = weather === 'blizzard' ? 2.1 : weather === 'snowfall' ? 1.15 : 0.55;
-    this.snowMaterial.opacity =
-      weather === 'blizzard' ? 0.92 : weather === 'snowfall' ? 0.72 : 0.28;
-    this.snowMaterial.size = weather === 'blizzard' ? 0.54 : 0.38;
+    // 2. Subtle Raindrops ONLY during Rain/Storm weather (0% particles on Sunny Days!)
+    const isRain = weather === 'snowfall' || weather === 'blizzard';
+    this.snowPoints.visible = isRain;
+    if (isRain) {
+      const windX = weather === 'blizzard' ? 4.2 : 1.4;
+      const windZ = weather === 'blizzard' ? 1.8 : 0.6;
+      const fallMult = weather === 'blizzard' ? 1.75 : 1.15;
+      this.snowMaterial.opacity = weather === 'blizzard' ? 0.55 : 0.32;
+      this.snowMaterial.size = 0.24;
 
-    const snowAttr = this.snowPoints.geometry.attributes.position as THREE.BufferAttribute;
-    const count = snowAttr.count;
-    for (let i = 0; i < count; i++) {
-      const ix = i * 3;
-      const windFactor = this.snowVelocities[ix];
-      const fallSpeed = this.snowVelocities[ix + 1] * fallMult;
-      const phase = this.snowVelocities[ix + 2];
+      const snowAttr = this.snowPoints.geometry.attributes.position as THREE.BufferAttribute;
+      const count = snowAttr.count;
+      for (let i = 0; i < count; i++) {
+        const ix = i * 3;
+        const windFactor = this.snowVelocities[ix];
+        const fallSpeed = this.snowVelocities[ix + 1] * fallMult;
 
-      let px = this.snowPositions[ix] + (windX * windFactor + Math.sin(elapsed * 2 + phase) * 0.8) * dt;
-      let py = this.snowPositions[ix + 1] - fallSpeed * dt;
-      let pz = this.snowPositions[ix + 2] + (windZ * windFactor + Math.cos(elapsed * 1.7 + phase) * 0.6) * dt;
+        let px = this.snowPositions[ix] + windX * windFactor * dt;
+        let py = this.snowPositions[ix + 1] - fallSpeed * dt;
+        let pz = this.snowPositions[ix + 2] + windZ * windFactor * dt;
 
-      if (py < 0) {
-        py = 33 + Math.random() * 4;
-        px = (Math.random() - 0.5) * 95;
-        pz = (Math.random() - 0.5) * 95;
+        if (py < 0) {
+          py = 33 + Math.random() * 4;
+          px = (Math.random() - 0.5) * 110;
+          pz = (Math.random() - 0.5) * 110;
+        }
+        this.snowPositions[ix] = px;
+        this.snowPositions[ix + 1] = py;
+        this.snowPositions[ix + 2] = pz;
       }
-      if (px > 48) px -= 96;
-      if (px < -48) px += 96;
-      if (pz > 48) pz -= 96;
-      if (pz < -48) pz += 96;
-
-      this.snowPositions[ix] = px;
-      this.snowPositions[ix + 1] = py;
-      this.snowPositions[ix + 2] = pz;
+      snowAttr.needsUpdate = true;
     }
-    snowAttr.needsUpdate = true;
 
     // 3. Subtle Pine Tree Wind Sway
     const swayAmp = weather === 'blizzard' ? 0.065 : weather === 'snowfall' ? 0.025 : 0.01;
@@ -2173,25 +2156,16 @@ export class ArcticEnvironment {
       }
     }
 
-    // 4. Emit Chimney Smoke & Furnace Embers
+    // 4. Emit Light Chimney Smoke (Central Furnace removed!)
+    void furnaceActive;
+    void furnaceEmberRate;
     this.smokeEmitAccum += dt;
-    if (this.smokeEmitAccum >= 0.24) {
+    if (this.smokeEmitAccum >= 0.28) {
       this.smokeEmitAccum = 0;
-      if (furnaceActive) {
-        this.spawnSmoke(0, 7.6, 0, 0.95);
-      }
       for (const ch of chimneyPoints) {
-        if (Math.random() < 0.65) {
+        if (Math.random() < 0.55) {
           this.spawnSmoke(ch.x, ch.y, ch.z, ch.scale);
         }
-      }
-    }
-
-    if (furnaceActive && furnaceEmberRate > 0) {
-      this.emberEmitAccum += dt * furnaceEmberRate;
-      if (this.emberEmitAccum >= 0.14) {
-        this.emberEmitAccum = 0;
-        this.spawnEmber(0, 7.4, 0);
       }
     }
 

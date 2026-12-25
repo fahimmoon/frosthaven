@@ -359,9 +359,9 @@ export class SettlementSimulation {
   citizens = 0; // Fresh blank-slate start: build roads & your first house to welcome citizens!
   day = 1;
   timeOfDay = 10.5;
-  weather: WeatherType = 'snowfall';
-  weatherCountdown = 78;
-  furnaceLevel: FurnaceLevel = 1;
+  weather: WeatherType = 'calm';
+  weatherCountdown = 160;
+  furnaceLevel: FurnaceLevel = 0;
 
   paused = false;
   speedMultiplier = 1;
@@ -567,10 +567,10 @@ export class SettlementSimulation {
   getAmbientTemp(): number {
     const sunAngle = ((this.timeOfDay - 6) / 24) * Math.PI * 2;
     const sunElev = Math.sin(sunAngle);
-    const diurnal = sunElev * 7.5;
+    const diurnal = sunElev * 4.5;
     const weatherOffset =
-      this.weather === 'blizzard' ? -24 : this.weather === 'snowfall' ? -5 : 4;
-    return Math.round(-20 + diurnal + weatherOffset);
+      this.weather === 'blizzard' ? -6 : this.weather === 'snowfall' ? -3 : 2;
+    return Math.round(19 + diurnal + weatherOffset);
   }
 
   getFurnaceHeatAtRadius(radius: number): number {
@@ -3335,12 +3335,6 @@ export class SettlementSimulation {
         return { x: res.cx, z: res.cz, snapped: true };
       }
     }
-    // Snap cleanly to City Center Plaza perimeter (r = 7.8)
-    const r = Math.hypot(x, z);
-    if (r > 0.5 && Math.abs(r - 7.8) < 2.0) {
-      const s = 7.8 / r;
-      return { x: x * s, z: z * s, snapped: true };
-    }
     // Gentle 45° / 90° angle assist when drawing a new segment so straight grids are effortless!
     if (fromPt) {
       const dx = x - fromPt.x;
@@ -3363,7 +3357,7 @@ export class SettlementSimulation {
   }
 
   /**
-   * Real-time pre-detection validator for Cities: Skylines freeform road drawing!
+   * Real-time pre-detection validator for Cities: Skylines freeform road drawing across the entire open valley!
    */
   validateCustomRoad(
     x1: number,
@@ -3373,9 +3367,8 @@ export class SettlementSimulation {
   ): { valid: boolean; reason: string; length: number } {
     const length = Math.hypot(x2 - x1, z2 - z1);
     if (length < 4.0) return { valid: false, reason: 'Drag further (min 4m road)', length };
-    if (length > 42.0) return { valid: false, reason: 'Road segment too long (max 42m)', length };
+    if (length > 52.0) return { valid: false, reason: 'Road segment too long (max 52m)', length };
 
-    // Sample points along road to verify City Center, Crater Rim & Building clearances
     const samples = Math.max(4, Math.ceil(length / 2.2));
     const buildings = this.getAllBuildingObstacles();
     for (let i = 0; i <= samples; i++) {
@@ -3383,8 +3376,7 @@ export class SettlementSimulation {
       const sx = x1 + (x2 - x1) * t;
       const sz = z1 + (z2 - z1) * t;
       const r = Math.hypot(sx, sz);
-      if (r < 7.6) return { valid: false, reason: 'Blocked by City Center plaza', length };
-      if (r > 78.5) return { valid: false, reason: 'Outside crater basin', length };
+      if (r > 74.5) return { valid: false, reason: 'Outside valley floor', length };
       for (const b of buildings) {
         if (Math.hypot(sx - b.x, sz - b.z) < b.r + 1.05) {
           return { valid: false, reason: 'Overlaps existing building', length };
@@ -3451,10 +3443,9 @@ export class SettlementSimulation {
     const snappedRoad = nearestRoadPt && bestDist <= 18.0 ? nearestRoadPt : null;
     const rotY = snappedRoad
       ? Math.atan2(snappedRoad.x - x, snappedRoad.z - z)
-      : Math.atan2(-x, -z);
+      : 0;
 
-    if (r < 8.4) return { valid: false, reason: 'Too close to City Center core', rotY, nearestRoadPt: snappedRoad };
-    if (r > 78.0) return { valid: false, reason: 'Outside crater rim', rotY, nearestRoadPt: snappedRoad };
+    if (r > 74.0) return { valid: false, reason: 'Outside valley floor', rotY, nearestRoadPt: snappedRoad };
 
     // Only block if directly sitting on top of road asphalt
     for (const rd of this.customRoads) {

@@ -294,6 +294,7 @@ const env = new ArcticEnvironment(scene, textures);
 const sim = new SettlementSimulation(pushToast);
 
 const furnaceActor = new FurnaceActor(buildingMats);
+furnaceActor.group.visible = false; // Central Furnace removed for open Cities: Skylines Green Valley!
 scene.add(furnaceActor.group);
 
 // Single shared warm interior PointLight that glides into whichever building has its roof open!
@@ -3811,17 +3812,7 @@ function updateBuildingLabels(): void {
     alertCls?: string;
     dotCls?: string;
     onClick: () => void;
-  }> = [
-    {
-      key: 'furnace',
-      x: 0,
-      y: 9.8,
-      z: 0,
-      icon: BLDG_ICONS.furnace,
-      text: `City Center`,
-      onClick: () => setSelection({ type: 'furnace' })
-    }
-  ];
+  }> = [];
 
   for (const d of sim.dorms) {
     entries.push({
@@ -3874,7 +3865,7 @@ function updateBuildingLabels(): void {
       y: 4.9,
       z: cp.z,
       icon: BLDG_ICONS.carpentry,
-      text: `Carpentry`,
+      text: `City Bank`,
       onClick: () => setSelection({ type: 'carpentry', id: cp.id })
     });
   }
@@ -4104,10 +4095,10 @@ function updateHUD(): void {
 
   const weatherLabel =
     sim.weather === 'blizzard'
-      ? 'Whiteout blizzard'
+      ? 'Rainstorm'
       : sim.weather === 'snowfall'
-      ? 'Arctic snowfall'
-      : 'Clear frost';
+      ? 'Light rain'
+      : 'Sunny day';
   elWeather.textContent = weatherLabel;
   elTopCenter.classList.toggle('blizzard', sim.weather === 'blizzard');
   elTime.textContent = `Day ${sim.day} · ${formatClock(sim.timeOfDay)}`;
@@ -4118,10 +4109,10 @@ function updateHUD(): void {
 
   const nextWeather =
     sim.weather === 'calm'
-      ? 'Snowfall'
+      ? 'Light rain'
       : sim.weather === 'snowfall'
-      ? 'Blizzard front'
-      : 'Storm clearing';
+      ? 'Rainstorm'
+      : 'Sunny skies';
   elForecast.textContent = `${nextWeather} in ${formatCountdown(sim.weatherCountdown)}`;
 
   const fCfg = FURNACE_LEVELS[sim.furnaceLevel];
@@ -4854,10 +4845,12 @@ function animate(): void {
     elapsed,
     sim.timeOfDay,
     sim.weather,
-    sim.furnaceLevel > 0,
-    fCfg.emberRate,
+    false,
+    0,
     chimneyPoints
   );
+  env.updateTraffic(simDt, elapsed, sim.customRoads);
+  void fCfg;
 
   placementViz.group.visible = false;
   citizenMgr.update(

@@ -377,21 +377,8 @@ function buildDedicatedRoadPath(
     }
   }
 
-  // Fallback when no connected road exists: skirt around City Center Plaza (r = 8.4) cleanly
-  const pts: Array<{ x: number; z: number }> = [];
-  const dx = toX - fromX;
-  const dz = toZ - fromZ;
-  const lenSq = dx * dx + dz * dz || 1;
-  const t = Math.max(0, Math.min(1, (-fromX * dx - fromZ * dz) / lenSq));
-  const closestX = fromX + dx * t;
-  const closestZ = fromZ + dz * t;
-  if (Math.hypot(closestX, closestZ) < 8.4) {
-    const startA = Math.atan2(fromZ, fromX);
-    const endA = Math.atan2(toZ, toX);
-    pushArcWaypoints(pts, 8.8, startA, endA);
-  }
-  pts.push({ x: toX, z: toZ });
-  return pts;
+  // Direct smooth fallback when no connected road exists between two points
+  return [{ x: toX, z: toZ }];
 }
 
 const MINER_COATS = [0x385873, 0x475c78, 0x2f5e64, 0x4b536b];
@@ -1001,18 +988,15 @@ export class CitizenManager {
       z: startZ,
       facingY: 0,
       waypoints: [],
-      state: 'hauling_furnace',
+      state: 'returning_home',
       waitTimer: 0.4 + Math.random() * 0.6,
       wakeDelay: rec.slotIndex * 0.45 + Math.random() * 0.3,
       speed: 2.55 + Math.random() * 0.45,
       walkPhase: Math.random() * Math.PI * 2
     };
 
-    this.setPathTo(
-      agent,
-      Math.cos(dorm.angle + 0.35) * RING_INNER,
-      Math.sin(dorm.angle + 0.35) * RING_INNER
-    );
+    const door = this.getDormDoorWorldPos(dorm);
+    this.setPathTo(agent, door.x, door.z);
 
     this.agents.set(rec.id, agent);
   }
@@ -1094,20 +1078,14 @@ export class CitizenManager {
     prisons: PrisonData[] = [],
     greenhouses: GreenhouseData[] = []
   ): void {
-    const r = Math.hypot(c.x, c.z);
-    if (r < 5.35 && r > 0.001) {
-      c.x = (c.x / r) * 5.35;
-      c.z = (c.z / r) * 5.35;
-    }
-
     // Exact Oriented-Rectangle (OBB) building collision guard matching expanded modern footprints (7.20 × 5.20m + porches)
     // so NO citizen ever cuts through or clips ANY wall, corner, carport, or annex!
-    const pushOutside = (id: string, bx: number, bz: number) => {
+    const pushOutside = (id: string, bx: number, bz: number, customRotY?: number) => {
       if (id === enteringBuildingId) return;
       const dx = c.x - bx;
       const dz = c.z - bz;
       if (Math.abs(dx) > 5.2 && Math.abs(dz) > 5.2) return;
-      const yaw = Math.atan2(-bx, -bz);
+      const yaw = customRotY ?? Math.atan2(-bx, -bz);
       const cos = Math.cos(-yaw);
       const sin = Math.sin(-yaw);
       // Transform citizen offset into building-local (lx, lz)
@@ -1132,12 +1110,12 @@ export class CitizenManager {
       }
     };
 
-    for (const d of dorms) pushOutside(d.id, d.x, d.z);
+    for (const d of dorms) pushOutside(d.id, d.x, d.z, d.customRotY);
     for (const l of hunterLodges) pushOutside(l.id, l.x, l.z);
     for (const ch of cookhouses) pushOutside(ch.id, ch.x, ch.z);
     for (const sm of sawmills) pushOutside(sm.id, sm.x, sm.z);
     for (const cp of carpentries) pushOutside(cp.id, cp.x, cp.z);
-    for (const eh of exportHouses) pushOutside(eh.id, eh.x, eh.z);
+    for (const eh of exportHouses) pushOutside(eh.id, eh.x, eh.z, eh.customRotY);
     for (const h of hospitals) pushOutside(h.id, h.x, h.z);
     for (const cm of coalMines) pushOutside(cm.id, cm.x, cm.z);
     for (const cr of coalRefineries) pushOutside(cr.id, cr.x, cr.z);
@@ -1146,7 +1124,13 @@ export class CitizenManager {
     for (const gh of greenhouses) pushOutside(gh.id, gh.x, gh.z);
   }
 
-  private getBuildingDoorWorldPos(b: { x: number; z: number; radius: number }): { x: number; z: number } {
+  private getBuildingDoorWorldPos(b: { x: number; z: number; radius: number; customRotY?: number }): { x: number; z: number } {
+    if (b.customRotY !== undefined) {
+      return {
+        x: b.x + Math.sin(b.customRotY) * 3.85,
+        z: b.z + Math.cos(b.customRotY) * 3.85
+      };
+    }
     const invR = 1 / Math.max(1, b.radius);
     return {
       x: b.x - b.x * invR * 3.85,
@@ -2979,18 +2963,13 @@ export class CitizenManager {
       } else if (c.state === 'hauling_game') {
         rec.activity = 'Carrying game to lodge';
       } else if (c.state === 'to_work') {
-        rec.activity = rec.role === 'coal_miner' ? 'Walking to coal seam' : 'Walking to timber';
+        rec.activity = 'Strolling city sidewalk';
       } else if (c.state === 'working') {
-        rec.activity = rec.role === 'coal_miner' ? 'Mining coal' : 'Cutting timber';
+        rec.activity = 'Exploring neighborhood';
       } else if (c.state === 'hauling_furnace') {
-        rec.activity =
-          c.carryingKind === 'coal'
-            ? 'Hauling coal to furnace'
-            : c.carryingKind === 'wood'
-            ? 'Hauling timber'
-            : 'Heading to furnace';
+        rec.activity = 'Walking along boulevard';
       } else {
-        rec.activity = 'Warming at furnace';
+        rec.activity = 'Relaxing on sidewalk';
       }
 
       // Stationary outdoor actions (mining/chopping, felling logs, hunting prey, warming at furnace)
@@ -3071,12 +3050,22 @@ export class CitizenManager {
           c.rightArm.rotation.x = 0.85 - Math.sin(elapsed * 4 + c.id) * 0.12;
         }
 
-        const warmedUp = c.state !== 'warming_furnace' || rec.warmth >= 78 || c.waitTimer <= -3;
+        const warmedUp = c.state !== 'warming_furnace' || c.waitTimer <= 0;
         if (c.waitTimer <= 0 && warmedUp) {
           if (c.state === 'working') {
-            c.carryingKind = rec.role === 'coal_miner' ? 'coal' : 'wood';
-            const fa = Math.atan2(c.z, c.x) + (Math.random() - 0.5) * 0.5;
-            this.setPathTo(c, Math.cos(fa) * RING_INNER, Math.sin(fa) * RING_INNER);
+            c.carryingKind = null;
+            // Stroll cleanly along the city's drawn road sidewalks!
+            if (this.activeCustomRoads.length > 0) {
+              const rd = this.activeCustomRoads[Math.floor(Math.random() * this.activeCustomRoads.length)];
+              const t = 0.15 + Math.random() * 0.7;
+              const px = rd.x1 + (rd.x2 - rd.x1) * t;
+              const pz = rd.z1 + (rd.z2 - rd.z1) * t;
+              const sw = projectToRoadSidewalk(px, pz, rd);
+              this.setPathTo(c, sw.x, sw.z);
+            } else {
+              const homeDoor = this.getDormDoorWorldPos(home);
+              this.setPathTo(c, homeDoor.x, homeDoor.z);
+            }
             c.state = 'hauling_furnace';
           } else if (rec.role === 'hunter' && assignedLodge) {
             this.dispatchHunterToPrey(c, rec, assignedLodge, wildlife);
@@ -3443,22 +3432,21 @@ export class CitizenManager {
 
   private assignRoleWork(
     c: CitizenAgent,
-    rec: CitizenRecord,
-    resourceNodes: ResourceNode[]
+    _rec: CitizenRecord,
+    _resourceNodes: ResourceNode[]
   ): void {
-    const desiredKind = rec.role === 'coal_miner' ? 'coal' : 'wood';
-    const matching = resourceNodes.filter((n) => n.kind === desiredKind);
-    const pool = matching.length > 0 ? matching : resourceNodes;
-    if (pool.length > 0) {
-      const node = pool[Math.floor(Math.random() * pool.length)];
-      const nAngle = Math.atan2(node.z, node.x);
-      const destR = Math.hypot(node.x, node.z) - 1.35;
-      this.setPathTo(
-        c,
-        Math.cos(nAngle) * destR + (Math.random() - 0.5) * 0.6,
-        Math.sin(nAngle) * destR + (Math.random() - 0.5) * 0.6
-      );
+    // Cities: Skylines urban life: unassigned citizens stroll along drawn city sidewalks!
+    if (this.activeCustomRoads.length > 0) {
+      const rd = this.activeCustomRoads[Math.floor(Math.random() * this.activeCustomRoads.length)];
+      const t = 0.15 + Math.random() * 0.7;
+      const px = rd.x1 + (rd.x2 - rd.x1) * t;
+      const pz = rd.z1 + (rd.z2 - rd.z1) * t;
+      const sw = projectToRoadSidewalk(px, pz, rd);
+      this.setPathTo(c, sw.x, sw.z);
       c.state = 'to_work';
+    } else {
+      c.state = 'warming_furnace';
+      c.waitTimer = 2.5 + Math.random() * 2.0;
     }
   }
 }
