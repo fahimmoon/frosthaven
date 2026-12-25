@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { InfoViewMode, TerraformTool, WorldGrid } from './world/WorldGrid';
 import { TerrainRenderer } from './world/TerrainRenderer';
+import { ROAD_SPECS, RoadDrawMode, RoadNetwork, RoadType, Vec3 } from './roads/RoadNetwork';
+import { RoadRenderer } from './roads/RoadRenderer';
+import { TrafficManager } from './roads/TrafficManager';
 
 const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
 
@@ -74,9 +77,23 @@ const world = new WorldGrid();
 const terrain = new TerrainRenderer(world);
 scene.add(terrain.group);
 
+// --- Core Road Graph Stack: Nodes · Segments (Bezier) · Lanes · Zoning · A* Traffic ---
+const roadNet = new RoadNetwork(world);
+const roadRenderer = new RoadRenderer(roadNet, world);
+scene.add(roadRenderer.group);
+
+const trafficMgr = new TrafficManager(roadNet, world);
+scene.add(trafficMgr.group);
+
 // --- Interaction & UI State ---
 let activeTool: TerraformTool = 'none';
+let activeRoadType: RoadType | null = null;
+let roadDrawMode: RoadDrawMode = 'straight';
+let roadStartPt: Vec3 | null = null;
+let roadControlPt: Vec3 | null = null;
 let activeView: InfoViewMode = 'normal';
+let showZoning = true;
+
 let brushRadius = 12;
 let brushStrength = 0.8;
 let timeOfDay = 11.5;
@@ -86,6 +103,7 @@ let forestRefreshPending = false;
 let lastHitWorld: THREE.Vector3 | null = null;
 
 // --- DOM Elements ---
+const elRoads = document.getElementById('stat-roads')!;
 const elSoil = document.getElementById('stat-soil')!;
 const elTiles = document.getElementById('stat-tiles')!;
 const elClock = document.getElementById('stat-clock')!;
@@ -93,6 +111,11 @@ const elSunSlider = document.getElementById('sun-slider') as HTMLInputElement;
 const elBrushRadius = document.getElementById('brush-radius') as HTMLInputElement;
 const elBrushStrength = document.getElementById('brush-strength') as HTMLInputElement;
 const btnTilesToggle = document.getElementById('btn-tiles-toggle')!;
+const btnZoningToggle = document.getElementById('btn-zoning-toggle')!;
+const btnCurveMode = document.getElementById('btn-curve-mode')!;
+const elCurveModeLabel = document.getElementById('curve-mode-label')!;
+const elRoadBanner = document.getElementById('road-banner')!;
+const elRoadBannerText = document.getElementById('road-banner-text')!;
 
 const elTeleBuildable = document.getElementById('tele-buildable')!;
 const elTeleElev = document.getElementById('tele-elev')!;
@@ -104,20 +127,68 @@ const elTeleLv = document.getElementById('tele-lv')!;
 const elTeleRes = document.getElementById('tele-res')!;
 
 function updateHeaderStats(): void {
+  elRoads.textContent = `${roadNet.segments.size} segs · ${trafficMgr.getActiveVehicleCount()} cars`;
   elSoil.textContent = `${world.soilBalance.toLocaleString()} m³`;
   const unlockedCount = world.unlockedTiles.filter(Boolean).length;
   elTiles.textContent = `${unlockedCount} / ${world.unlockedTiles.length}`;
 }
 
+function updateContourVisibility(): void {
+  const show = activeView === 'contours' || activeTool !== 'none' || activeRoadType !== null;
+  terrain.setContourOpacity(show ? 0.72 : 0.0);
+}
+
+function clearRoadPlacement(): void {
+  roadStartPt = null;
+  roadControlPt = null;
+  roadRenderer.hidePreview();
+}
+
 function setTool(tool: TerraformTool): void {
   activeTool = tool;
+  activeRoadType = null;
+  clearRoadPlacement();
+  elRoadBanner.classList.add('hidden');
+
   document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
-  // Automatically show crisp topographic contour lines while terraforming (just like Cities: Skylines!)
-  terrain.setContourOpacity(activeView === 'contours' || tool !== 'none' ? 0.78 : 0.0);
+  document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
+    btn.classList.remove('active');
+  });
+  updateContourVisibility();
   if (tool === 'none') {
     terrain.updateBrushRing(0, 0, brushRadius, false);
+  }
+}
+
+function setRoadType(type: RoadType): void {
+  activeRoadType = type;
+  activeTool = 'none';
+  clearRoadPlacement();
+  terrain.updateBrushRing(0, 0, brushRadius, false);
+
+  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
+    btn.classList.remove('active');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.roadType === type);
+  });
+
+  const spec = ROAD_SPECS[type];
+  elRoadBanner.classList.remove('hidden');
+  elRoadBannerText.textContent = `${spec.label} (${spec.speedKmh} km/h · ${roadDrawMode === 'curve' ? 'Curve' : 'Straight'}) · Click start point`;
+  updateContourVisibility();
+}
+
+function toggleRoadDrawMode(): void {
+  roadDrawMode = roadDrawMode === 'straight' ? 'curve' : 'straight';
+  roadControlPt = null;
+  elCurveModeLabel.textContent = roadDrawMode === 'curve' ? 'Curve' : 'Straight';
+  btnCurveMode.classList.toggle('active', roadDrawMode === 'curve');
+  if (activeRoadType) {
+    const spec = ROAD_SPECS[activeRoadType];
+    elRoadBannerText.textContent = `${spec.label} (${roadDrawMode === 'curve' ? 'Curve: Start → Bend → End' : 'Straight: Start → End'})`;
   }
 }
 
@@ -127,12 +198,18 @@ function setInfoView(view: InfoViewMode): void {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
   terrain.setInfoView(view);
-  terrain.setContourOpacity(view === 'contours' || activeTool !== 'none' ? 0.78 : 0.0);
+  updateContourVisibility();
 }
 
 document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
   btn.addEventListener('click', () => setTool(btn.dataset.tool as TerraformTool));
 });
+
+document.querySelectorAll<HTMLButtonElement>('[data-road-type]').forEach((btn) => {
+  btn.addEventListener('click', () => setRoadType(btn.dataset.roadType as RoadType));
+});
+
+btnCurveMode.addEventListener('click', toggleRoadDrawMode);
 
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((btn) => {
   btn.addEventListener('click', () => setInfoView(btn.dataset.view as InfoViewMode));
@@ -142,6 +219,12 @@ btnTilesToggle.addEventListener('click', () => {
   const next = !terrain.isTileOverlayVisible();
   terrain.setTileOverlayVisible(next);
   btnTilesToggle.classList.toggle('active', next);
+});
+
+btnZoningToggle.addEventListener('click', () => {
+  showZoning = !showZoning;
+  roadRenderer.setShowZoningGrid(showZoning);
+  btnZoningToggle.classList.toggle('active', showZoning);
 });
 
 elBrushRadius.addEventListener('input', () => {
@@ -157,7 +240,7 @@ elSunSlider.addEventListener('input', () => {
   elClock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 });
 
-// --- Raycasting & Sculpting ---
+// --- Raycasting, Road Placement & Terraforming ---
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
@@ -173,8 +256,7 @@ function raycastTerrain(ev: PointerEvent): THREE.Vector3 | null {
 function updateTelemetryAt(pt: THREE.Vector3): void {
   const s = world.sampleAtWorld(pt.x, pt.z);
   elTeleElev.textContent = `${s.height.toFixed(1)} m`;
-  const slopePct = Math.round(s.slope * 100);
-  elTeleSlope.textContent = `${slopePct}%`;
+  elTeleSlope.textContent = `${Math.round(s.slope * 100)}%`;
   elTeleWater.textContent =
     s.waterDepth > 0.05 ? `${s.waterDepth.toFixed(2)} m · ${s.flowSpeed.toFixed(1)} m/s` : 'Dry';
   elTeleGw.textContent = `${Math.round(s.groundwater * 100)}%`;
@@ -182,7 +264,7 @@ function updateTelemetryAt(pt: THREE.Vector3): void {
   elTeleLv.textContent = `$${Math.round(s.landValue)}`;
 
   if (s.waterDepth > 0.12) {
-    elTeleBuildable.textContent = 'River / Flooded';
+    elTeleBuildable.textContent = 'River / Bridge';
     elTeleBuildable.className = 'tele-badge danger';
   } else if (s.slope > 0.42) {
     elTeleBuildable.textContent = 'Steep Cliff';
@@ -203,14 +285,25 @@ function updateTelemetryAt(pt: THREE.Vector3): void {
   elTeleRes.textContent = deposits.length > 0 ? deposits.join(' · ') : 'Alluvial Valley Ground';
 }
 
+let pointerDownX = 0;
+let pointerDownY = 0;
+
 canvas.addEventListener('pointerdown', (ev) => {
+  pointerDownX = ev.clientX;
+  pointerDownY = ev.clientY;
+  if (ev.button === 2 && activeRoadType) {
+    // Right-click cancels current road chain cleanly (just like Cities: Skylines!)
+    clearRoadPlacement();
+    return;
+  }
   if (ev.button !== 0) return;
+
   const pt = raycastTerrain(ev);
   if (!pt) return;
   lastHitWorld = pt;
 
-  // Clicking a map tile while Map Tiles overlay is active toggles tile unlock!
-  if (activeTool === 'none' && terrain.isTileOverlayVisible()) {
+  // Clicking a map tile while Map Tiles overlay is active toggles tile unlock
+  if (activeTool === 'none' && !activeRoadType && terrain.isTileOverlayVisible()) {
     const tIdx = world.getTileIndexAtWorld(pt.x, pt.z);
     world.toggleTileUnlock(tIdx);
     terrain.rebuildTileOverlay();
@@ -234,10 +327,34 @@ canvas.addEventListener('pointermove', (ev) => {
   const pt = raycastTerrain(ev);
   if (!pt) {
     terrain.updateBrushRing(0, 0, brushRadius, false);
+    if (activeRoadType) roadRenderer.hidePreview();
     return;
   }
   lastHitWorld = pt;
   updateTelemetryAt(pt);
+
+  // Live Road Builder Preview (Snapping + Bezier Curve + Auto-Bridge Pre-Detection!)
+  if (activeRoadType) {
+    const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt);
+    const curPt: Vec3 = { x: snapped.x, y: snapped.y, z: snapped.z };
+    if (!roadStartPt) {
+      roadRenderer.updatePreview(activeRoadType, null, null, curPt, null);
+      elRoadBannerText.textContent = snapped.snapped
+        ? `${ROAD_SPECS[activeRoadType].label} · Snapped to road — click to start`
+        : `${ROAD_SPECS[activeRoadType].label} · Click anywhere to start road`;
+    } else if (roadDrawMode === 'curve' && !roadControlPt) {
+      const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, null);
+      roadRenderer.updatePreview(activeRoadType, roadStartPt, prev, curPt, null);
+      elRoadBannerText.textContent = `Curve Step 2/3 · Click to set bend control point`;
+    } else {
+      const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, roadControlPt);
+      roadRenderer.updatePreview(activeRoadType, roadStartPt, prev, curPt, roadControlPt);
+      elRoadBannerText.textContent = prev.valid
+        ? `${prev.reason} · Click to build (Right-click to stop)`
+        : `Blocked: ${prev.reason}`;
+    }
+    return;
+  }
 
   if (activeTool !== 'none') {
     const color =
@@ -255,6 +372,36 @@ canvas.addEventListener('pointermove', (ev) => {
       true,
       color
     );
+  }
+});
+
+canvas.addEventListener('pointerup', (ev) => {
+  if (ev.button !== 0 || !activeRoadType) return;
+  // Ignore orbit drags
+  if (Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY) > 7) return;
+
+  const pt = raycastTerrain(ev);
+  if (!pt) return;
+  const snapped = roadNet.snapPoint(pt.x, pt.z, roadControlPt ?? roadStartPt);
+  const curPt: Vec3 = { x: snapped.x, y: snapped.y, z: snapped.z };
+
+  if (!roadStartPt) {
+    roadStartPt = curPt;
+    roadControlPt = null;
+    roadRenderer.updatePreview(activeRoadType, roadStartPt, null, curPt, null);
+  } else if (roadDrawMode === 'curve' && !roadControlPt) {
+    roadControlPt = curPt;
+    elRoadBannerText.textContent = `Curve Step 3/3 · Click destination to complete curved road`;
+  } else {
+    const prev = roadNet.previewRoad(activeRoadType, roadStartPt, curPt, roadControlPt);
+    if (prev.valid && roadNet.commitRoad(activeRoadType, prev)) {
+      roadRenderer.rebuildAll();
+      terrain.rebuildForests();
+      roadStartPt = { ...prev.p3 }; // Chain next road smoothly from endpoint!
+      roadControlPt = null;
+      roadRenderer.updatePreview(activeRoadType, roadStartPt, null, roadStartPt, null);
+      updateHeaderStats();
+    }
   }
 });
 
@@ -283,6 +430,10 @@ window.addEventListener('keydown', (ev) => {
   }
   if (ev.repeat) return;
   if (k === 'escape') setTool('none');
+  else if (k === 'q') setRoadType('local');
+  else if (k === 'e') setRoadType('arterial');
+  else if (k === 'r') setRoadType('highway');
+  else if (k === 'c') toggleRoadDrawMode();
   else if (k === '1') setTool('raise');
   else if (k === '2') setTool('lower');
   else if (k === '3') setTool('level');
@@ -308,6 +459,7 @@ window.addEventListener('resize', () => {
 // --- Main Real-Time Simulation & Render Loop ---
 const clock = new THREE.Clock();
 let waterTickAccum = 0;
+let statsAccum = 0;
 
 function updateSunlight(): void {
   const sunAngle = ((timeOfDay - 6) / 24) * Math.PI * 2;
@@ -346,7 +498,7 @@ function animate(): void {
     updateTelemetryAt(lastHitWorld);
   }
 
-  // 2. Real-Time 2D Shallow-Water River Physics (30Hz sub-stepped for silky 60fps!)
+  // 2. Real-Time 2D Shallow-Water River Physics
   waterTickAccum += dt;
   if (waterTickAccum >= 0.033) {
     world.stepWaterPhysics(Math.min(0.06, waterTickAccum));
@@ -360,7 +512,18 @@ function animate(): void {
     terrain.syncTerrainGeometry();
   }
 
-  // 4. Sunlight & WASD Camera Panning
+  // 4. Road Signals & A* Lane-Graph Traffic Simulation!
+  roadNet.updateSignals(dt);
+  roadRenderer.updateSignalLights();
+  trafficMgr.update(dt);
+
+  statsAccum += dt;
+  if (statsAccum > 0.5) {
+    statsAccum = 0;
+    updateHeaderStats();
+  }
+
+  // 5. Sunlight & WASD Camera Panning
   updateSunlight();
 
   if (pressedKeys.size > 0) {

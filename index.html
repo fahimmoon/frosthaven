@@ -27,6 +27,10 @@
         </div>
 
         <div class="top-stats">
+          <div class="stat-pill" title="Road graph nodes and segments">
+            <span class="stat-k">Roads</span>
+            <span class="stat-v" id="stat-roads">0 segs · 0 cars</span>
+          </div>
           <div class="stat-pill" title="Soil reserve (digging adds soil, raising spends soil)">
             <span class="stat-k">Soil</span>
             <span class="stat-v" id="stat-soil">5,000 m³</span>
@@ -53,7 +57,14 @@
         <button class="view-btn" data-view="landValue">Land Value</button>
         <div class="panel-divider"></div>
         <button class="view-btn" id="btn-tiles-toggle">Map Tiles (5×5)</button>
+        <button class="view-btn active" id="btn-zoning-toggle">Zoning Grid</button>
       </aside>
+
+      <!-- Active Road Tool Status Banner -->
+      <div class="road-banner hidden" id="road-banner">
+        <span class="banner-dot"></span>
+        <span id="road-banner-text">Click to place road start node</span>
+      </div>
 
       <!-- Bottom-Right Live Grid Telemetry Readout -->
       <section class="telemetry-card" id="telemetry-card" aria-label="Cursor terrain telemetry">
@@ -72,12 +83,25 @@
         <div class="tele-res" id="tele-res">No resource deposit</div>
       </section>
 
-      <!-- Bottom Terraforming & Fluid Toolbar -->
-      <nav class="tool-dock" aria-label="Terraforming and environment tools">
+      <!-- Bottom Cities: Skylines Road & Terraforming Dock -->
+      <nav class="tool-dock" aria-label="Road building and terraforming tools">
         <div class="tool-buttons">
           <button class="tool-btn active" data-tool="none" title="Orbit & Inspect (Esc)">
             <span>Inspect</span><kbd>Esc</kbd>
           </button>
+          <button class="tool-btn" data-road-type="local" title="Local 2-Lane Street · 40 km/h (Q)">
+            <span>2-Lane</span><kbd>Q</kbd>
+          </button>
+          <button class="tool-btn" data-road-type="arterial" title="4-Lane Arterial Avenue · 60 km/h (E)">
+            <span>4-Lane</span><kbd>E</kbd>
+          </button>
+          <button class="tool-btn" data-road-type="highway" title="Regional Highway · 100 km/h (R)">
+            <span>Highway</span><kbd>R</kbd>
+          </button>
+          <button class="tool-btn mode-toggle" id="btn-curve-mode" title="Toggle Straight vs Cubic Bezier Curve (C)">
+            <span id="curve-mode-label">Straight</span><kbd>C</kbd>
+          </button>
+          <span class="dock-sep"></span>
           <button class="tool-btn" data-tool="raise" title="Raise Terrain (1)">
             <span>Raise</span><kbd>1</kbd>
           </button>
