@@ -973,6 +973,28 @@ export class HunzaHouseholdManager {
       finalPt.x += Math.cos(ang) * spread;
       finalPt.z += Math.sin(ang) * spread;
     }
+    // Never let random spread land inside a solid wall/lamp/plant/furniture box!
+    if (!nextOutdoor) {
+      const [lx, lz] = this.worldToHouseLocal(house, finalPt.x, finalPt.z);
+      const [clx, clz] = clampOutsideSolidBoxes(lx, lz, house.solidBoxes, 0.28);
+      const clampedW = this.houseLocalToWorld(house, clx, clz, finalPt.y);
+      finalPt.x = clampedW.x;
+      finalPt.z = clampedW.z;
+    } else if (destZone === 'market' && market) {
+      const dxM = finalPt.x - market.x;
+      const dzM = finalPt.z - market.z;
+      const cM = Math.cos(-market.yaw);
+      const sM = Math.sin(-market.yaw);
+      const lx = dxM * cM + dzM * sM - 2.8;
+      const lz = -dxM * sM + dzM * cM + 1.4;
+      const [clx, clz] = clampOutsideSolidBoxes(lx, lz, market.solidBoxes, 0.28);
+      const rx = 2.8 + clx;
+      const rz = -1.4 + clz;
+      const cW = Math.cos(market.yaw);
+      const sW = Math.sin(market.yaw);
+      finalPt.x = market.x + rx * cW + rz * sW;
+      finalPt.z = market.z - rx * sW + rz * cW;
+    }
     q.push(finalPt);
     a.finalDest = finalPt.clone();
     a.crossDone = false;
@@ -1588,7 +1610,34 @@ export class HunzaHouseholdManager {
           }
         }
       } else if (a.faceTarget && a.pose !== 'sleep' && a.pose !== 'sit') {
-        const tgtYaw = Math.atan2(a.faceTarget.x - a.mesh.position.x, a.faceTarget.z - a.mesh.position.z);
+        let tgtYaw = Math.atan2(a.faceTarget.x - a.mesh.position.x, a.faceTarget.z - a.mesh.position.z);
+        // Smart wall-stare prevention: if NOT actively using a kitchen/workstation fixture, ensure >=0.8m open view!
+        const usingFixture =
+          a.currentActivity.startsWith('Cooking') ||
+          a.currentActivity.startsWith('Prepping') ||
+          a.currentActivity.startsWith('Cleaning') ||
+          a.currentActivity === 'Scanning Checkout' ||
+          a.currentActivity === 'Restocking Aisles';
+        if (!usingFixture && !a.isOutdoor) {
+          const activeMk = a.insideBuildingId !== house.id ? markets.get(a.insideBuildingId ?? -1) ?? null : null;
+          const blockedAt = (yaw: number, r: number) =>
+            this.isWorldBlocked(a.mesh.position.x + Math.sin(yaw) * r, a.mesh.position.z + Math.cos(yaw) * r, house, activeMk);
+          if (blockedAt(tgtYaw, 0.72) || blockedAt(tgtYaw, 1.15)) {
+            const hub = activeMk ? activeMk.meta.produceSlot : house.meta.hallHubWorldPos;
+            const hubYaw = Math.atan2(hub.x - a.mesh.position.x, hub.z - a.mesh.position.z);
+            let bestYaw = tgtYaw;
+            let bestScore = -1e9;
+            for (let di = 0; di < 8; di++) {
+              const cand = (di / 8) * Math.PI * 2;
+              if (blockedAt(cand, 0.65)) continue;
+              const clearFar = !blockedAt(cand, 1.25) ? 10 : 0;
+              const diff = Math.abs(Math.atan2(Math.sin(cand - hubYaw), Math.cos(cand - hubYaw)));
+              const score = clearFar - diff;
+              if (score > bestScore) { bestScore = score; bestYaw = cand; }
+            }
+            tgtYaw = bestYaw;
+          }
+        }
         a.mesh.rotation.y = this.shortestAngleLerp(a.mesh.rotation.y, tgtYaw, dt * 8);
       }
 

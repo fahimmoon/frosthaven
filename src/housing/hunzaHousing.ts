@@ -1506,7 +1506,7 @@ export class HousingManager {
       label: 'verandaBench'
     });
 
-    // Precompute local 2D walkable navGrid (0.35m cells padded by 0.22m NPC radius) once when placed!
+    // Precompute local 2D walkable navGrid (0.35m cells padded by 0.28m NPC radius so tight corners stay unwalkable!)
     const navGrid = buildNavGrid(
       -bodyW * 0.5 - 0.6,
       bodyW * 0.5 + 0.6,
@@ -1514,7 +1514,7 @@ export class HousingManager {
       bodyD * 0.5 + 1.8,
       interiorInfo.solidBoxes,
       0.35,
-      0.22
+      0.28
     );
 
     const sleepSlots: SleepSlot[] = interiorInfo.sleepLocalSlots.map((sl) => ({
@@ -1547,17 +1547,37 @@ export class HousingManager {
       }
     ];
 
-    // Generate 6 distinct, occupancy-tracked radial hearth/idle slots spaced >=0.85m apart on verified walkable navGrid cells!
+    // Generate 6 distinct, occupancy-tracked radial hearth/idle slots on OPEN front/side walkable cells with clear LOS to fire!
     const hearthSlots: StandSlot[] = [];
-    for (let hi = 0; hi < 12 && hearthSlots.length < 6; hi++) {
-      const ang = (hi / 12) * Math.PI * 2;
-      const rad = hi % 2 === 0 ? 1.55 : 2.25;
+    const hasWallBetween = (ax: number, az: number, bxT: number, bzT: number): boolean => {
+      for (let s = 1; s <= 5; s++) {
+        const t = s / 6;
+        const sx = ax + (bxT - ax) * t;
+        const sz = az + (bzT - az) * t;
+        for (const sb of interiorInfo.solidBoxes) {
+          if (sb.label === 'bukhari') continue;
+          if (sx > sb.minX - 0.08 && sx < sb.maxX + 0.08 && sz > sb.minZ - 0.08 && sz < sb.maxZ + 0.08) return true;
+        }
+      }
+      return false;
+    };
+    for (let hi = 0; hi < 16 && hearthSlots.length < 6; hi++) {
+      const ang = (hi / 16) * Math.PI * 2;
+      const rad = hi % 2 === 0 ? 1.55 : 2.15;
       const lx = bukX + Math.cos(ang) * rad;
       const lz = bukZ + Math.sin(ang) * rad;
       const c = Math.floor((lx - navGrid.minX) / navGrid.cellSize);
       const r = Math.floor((lz - navGrid.minZ) / navGrid.cellSize);
-      if (c < 0 || c >= navGrid.cols || r < 0 || r >= navGrid.rows) continue;
-      if (!navGrid.walkable[r * navGrid.cols + c]) continue;
+      if (c < 1 || c >= navGrid.cols - 1 || r < 1 || r >= navGrid.rows - 1) continue;
+      // Require cell + 4 orthogonal neighbors walkable (wide open floor space, zero tight nooks!)
+      if (
+        !navGrid.walkable[r * navGrid.cols + c] ||
+        !navGrid.walkable[r * navGrid.cols + c - 1] ||
+        !navGrid.walkable[r * navGrid.cols + c + 1] ||
+        !navGrid.walkable[(r - 1) * navGrid.cols + c] ||
+        !navGrid.walkable[(r + 1) * navGrid.cols + c]
+      ) continue;
+      if (hasWallBetween(lx, lz, bukX, bukZ)) continue;
       const wp = this.toWorld(check.x, check.y, check.z, check.yaw, bx + lx, floorY + 0.08, bz + lz);
       if (hearthSlots.some((s) => Math.hypot(s.pos.x - wp.x, s.pos.z - wp.z) < 0.85)) continue;
       const faceYaw = check.yaw + Math.atan2(bukX - lx, bukZ - lz);

@@ -544,8 +544,15 @@ export function buildWallWithDoorOpening(
 }
 
 // --- Reusable Furniture & Decor Helpers ---
+let activeSolidOut: SolidBox2D[] | null = null;
+
+function pushActiveBox(cx: number, cz: number, w: number, d: number, label: string): void {
+  if (!activeSolidOut) return;
+  activeSolidOut.push({ minX: cx - w * 0.5, maxX: cx + w * 0.5, minZ: cz - d * 0.5, maxZ: cz + d * 0.5, label });
+}
 
 function buildPottedPlant(parent: THREE.Object3D, x: number, floorY: number, z: number, scale: number, p: InteriorPalette): void {
+  if (scale >= 0.5 && parent.name === 'interiorRoot') pushActiveBox(x, z, 0.56, 0.56, 'pottedPlant');
   const g = new THREE.Group();
   g.position.set(x, floorY, z);
   g.scale.setScalar(scale);
@@ -566,6 +573,7 @@ function buildPottedPlant(parent: THREE.Object3D, x: number, floorY: number, z: 
 }
 
 function buildFloorLamp(parent: THREE.Object3D, x: number, floorY: number, z: number, p: InteriorPalette): void {
+  pushActiveBox(x, z, 0.5, 0.5, 'floorLamp');
   cyl(parent, 0.16, 0.04, x, floorY + 0.02, z, p.walnut);
   cyl(parent, 0.018, 1.42, x, floorY + 0.74, z, p.brass);
   const sh = new THREE.Mesh(U_CONE, p.lampShade);
@@ -1117,6 +1125,7 @@ export function buildKitchenUnit(
     const wingLen = 1.65;
     const wingD = 0.56;
     const lx = -width * 0.5 + wingD * 0.5;
+    pushActiveBox(centerX + lx, backZ + counterD + wingLen * 0.5, wingD + 0.08, wingLen + 0.08, 'kitchenWing');
     addContactShadow(g, wingD + 0.06, wingLen, lx, 0, counterD + wingLen * 0.5, p);
     bx(g, wingD, cabH, wingLen, lx, cabH * 0.5, counterD + wingLen * 0.5, p.deodar, true);
     bx(g, wingD + 0.05, 0.055, wingLen + 0.04, lx, cabH + 0.027, counterD + wingLen * 0.5, p.counter);
@@ -1131,6 +1140,7 @@ export function buildKitchenUnit(
     const barW = Math.min(1.95, width * 0.48);
     const barX = lx + barW * 0.5 + 0.24;
     const barZ = counterD + wingLen + 0.22;
+    pushActiveBox(centerX + barX, backZ + barZ + 0.14, barW + 0.14, 0.92, 'kitchenPeninsula');
     addContactShadow(g, barW + 0.08, 0.58, barX, 0, barZ, p);
     bx(g, barW, 0.9, 0.42, barX, 0.45, barZ, p.deodar, true);
     bx(g, barW + 0.08, 0.055, 0.58, barX, 0.93, barZ + 0.06, p.counter);
@@ -1395,6 +1405,7 @@ export function buildHunzaInterior(
   wallT: number,
   wallH: number
 ): BuiltInteriorInfo {
+  interiorGroup.name = 'interiorRoot';
   const p = getInteriorPalette();
   const { tier, bodyW, bodyD } = spec;
   const innerW = bodyW - wallT * 2;
@@ -1417,6 +1428,7 @@ export function buildHunzaInterior(
   const seatLocalSlots: LocalSeatSlot[] = [];
   const standLocalSlots: LocalStandSlot[] = [];
   const solidBoxes: SolidBox2D[] = [];
+  activeSolidOut = solidBoxes;
   const doors: LocalDoorRecord[] = [];
   const exteriorWindows: ExteriorWindowLayout = { back: [], left: [], right: [] };
 
@@ -1560,7 +1572,7 @@ export function buildHunzaInterior(
     bukX = -0.92;
     bukZ = -0.65;
     buildBukhari(interiorGroup, bukX, flY, bukZ, -1, 0, p);
-    addBox(bukX, bukZ, 1.22, 1.22, 'bukhari');
+    addBox(bukX + 0.2, bukZ, 1.66, 1.26, 'bukhari');
 
     buildRug(interiorGroup, 2.65, 2.25, 3.45, flY, 2.25, p.rug, p);
     buildSofa(interiorGroup, 3.45, flY, 0.95, 0, 3, p);
@@ -1599,7 +1611,7 @@ export function buildHunzaInterior(
     bukX = -1.4;
     bukZ = -1.28;
     buildBukhari(interiorGroup, bukX, flY, bukZ, 0, -1, p);
-    addBox(bukX, bukZ, 1.22, 1.22, 'bukhari');
+    addBox(bukX + 0.2, bukZ, 1.66, 1.26, 'bukhari');
 
     buildRug(interiorGroup, 2.95, 2.35, 0.72, flY, 0.05, p.rug, p);
     buildSofa(interiorGroup, wingX - 0.56, flY, -0.05, -Math.PI / 2, 3, p);
@@ -1684,7 +1696,7 @@ export function buildHunzaInterior(
     bukX = -1.7;
     bukZ = -1.58;
     buildBukhari(interiorGroup, bukX, flY, bukZ, 0, -1, p);
-    addBox(bukX, bukZ, 1.22, 1.22, 'bukhari');
+    addBox(bukX + 0.2, bukZ, 1.66, 1.26, 'bukhari');
 
     buildRug(interiorGroup, 3.3, 2.55, 1.15, flY, 0.85, p.rug, p);
     buildSofa(interiorGroup, wingX - 0.56, flY, 0.85, -Math.PI / 2, 3, p);
@@ -1849,6 +1861,7 @@ export function buildHunzaInterior(
     registerBath({ x0: 3.6, z0: -halfD, x1: halfW, z1: -2.55, floorY: flY, hasShower: true, doorWall: 'left', doorPos: -halfD + 1.55, exteriorWall: 'back' });
   }
 
+  activeSolidOut = null;
   return {
     bukhariLocalX: bukX,
     bukhariLocalZ: bukZ,
