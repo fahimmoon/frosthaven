@@ -15,9 +15,12 @@ import {
 import { RoadRenderer } from './roads/RoadRenderer';
 import { ZoneBuildingManager } from './city/ZoneBuildingManager';
 import { CitizenSystem } from './agents/CitizenSystem';
+import { HunzaHouseholdManager } from './agents/hunzaNPC';
 import { TrafficManager } from './roads/TrafficManager';
-import { HOUSE_TIER_SPECS, HouseTier } from './housing/HunzaHouseSpecs';
-import { HousingManager } from './housing/HousingManager';
+import { computeNightFactor, HOUSE_TIER_SPECS, HouseTier, HousingManager } from './housing/hunzaHousing';
+import { HunzaSupermarketManager } from './housing/hunzaSupermarket';
+
+type PlaceableOption = HouseTier | 'supermarket';
 
 type PrimaryCategory = 'inspect' | 'roads' | 'terrain' | 'water' | 'housing' | 'bulldoze';
 
@@ -74,9 +77,17 @@ controls.maxDistance = 240;
 controls.target.set(0, 6, 4);
 controls.update();
 
-// --- Lighting Rig ---
+// --- Lighting Rig (Daytime Sun + Cool Alpine Moonlight Contrast!) ---
+const hemiDaySky = new THREE.Color(0xdaf0ff);
+const hemiDayGnd = new THREE.Color(0x3f5438);
+const hemiNightSky = new THREE.Color(0x2c4063);
+const hemiNightGnd = new THREE.Color(0x151e29);
 const hemiLight = new THREE.HemisphereLight(0xdaf0ff, 0x3f5438, 0.92);
 scene.add(hemiLight);
+
+const moonLight = new THREE.DirectionalLight(0x6a8fc4, 0.0);
+moonLight.position.set(-140, 120, -85);
+scene.add(moonLight);
 
 const sunLight = new THREE.DirectionalLight(0xfff6e5, 1.85);
 sunLight.position.set(70, 95, 45);
@@ -105,8 +116,21 @@ scene.add(roadRenderer.group);
 const housingMgr = new HousingManager(world, roadNet);
 scene.add(housingMgr.group);
 
+const marketMgr = new HunzaSupermarketManager(world, roadNet);
+scene.add(marketMgr.group);
+
+const hunzaNPCs = new HunzaHouseholdManager();
+scene.add(hunzaNPCs.group);
+
+roadRenderer.setZoningClearanceCheck(
+  (wx, wz) => housingMgr.isPointInsideAnyHouse(wx, wz, 3.2) || marketMgr.isPointInsideAnyMarket(wx, wz, 2.5)
+);
+
 terrain.setForestClearanceCheck(
-  (wx, wz) => roadNet.isPointNearAnyRoad(wx, wz, 1.8) || housingMgr.isPointInsideAnyHouse(wx, wz, 1.4)
+  (wx, wz) =>
+    roadNet.isPointNearAnyRoad(wx, wz, 1.8) ||
+    housingMgr.isPointInsideAnyHouse(wx, wz, 1.4) ||
+    marketMgr.isPointInsideAnyMarket(wx, wz, 1.4)
 );
 
 const zoneMgr = new ZoneBuildingManager(roadNet, world);
@@ -135,9 +159,10 @@ let busStopSubActive = false;
 
 let activeSculptTool: Exclude<TerraformTool, 'none' | 'water_source' | 'water_remove'> = 'raise';
 let activeWaterTool: 'water_source' | 'water_remove' = 'water_source';
-let activeHouseTier: HouseTier = 'medium';
+let activeHouseTier: PlaceableOption = 'medium';
 let houseAutoFaceRoad = true;
 let houseManualYaw = 0;
+let inspectedMarketId: number | null = null;
 let activeView: InfoViewMode = 'normal';
 let showZoning = false;
 
@@ -202,6 +227,7 @@ const elHouseSize = document.getElementById('house-size')!;
 const elHouseRooms = document.getElementById('house-rooms')!;
 const elHouseRes = document.getElementById('house-res')!;
 const elHouseRoad = document.getElementById('house-road')!;
+const elHouseRoster = document.getElementById('house-roster')!;
 const btnHouseClose = document.getElementById('btn-house-close')!;
 
 const elBrushRadius = document.getElementById('brush-radius') as HTMLInputElement;
@@ -296,8 +322,12 @@ function performUndo(): void {
       terrain.rebuildForests();
     }
   } else if (act.kind === 'house') {
-    if (housingMgr.removeLastHouse()) {
+    const removedId = housingMgr.removeLastHouse();
+    if (removedId !== null) {
+      hunzaNPCs.removeHouseholdForHouse(removedId);
       terrain.rebuildForests();
+      roadRenderer.rebuildZoneGridMesh();
+      updateHouseInspector();
     }
   }
   updateUndoRedoButtons();
@@ -320,8 +350,7 @@ function performRedo(): void {
 }
 
 function updateHeaderStats(): void {
-  const houseCap = housingMgr.getTotalResidentCapacity();
-  const popTotal = citizenSys.getTotalPopulation() + houseCap;
+  const popTotal = citizenSys.getTotalPopulation() + hunzaNPCs.getTotalPopulation();
   elPop.textContent = `${popTotal} · ${housingMgr.getTotalHouseCount()} homes`;
   elRoads.textContent = `${roadNet.segments.size} segs · ${trafficMgr.getActiveVehicleCount()} cars`;
   elSoil.textContent = `${world.soilBalance.toLocaleString()} m³`;
@@ -330,6 +359,26 @@ function updateHeaderStats(): void {
 }
 
 function updateHouseInspector(): void {
+  if (inspectedMarketId !== null) {
+    const m = marketMgr.markets.get(inspectedMarketId);
+    if (!m) {
+      inspectedMarketId = null;
+      elHouseCard.classList.add('hidden');
+      return;
+    }
+    elHouseCard.classList.remove('hidden');
+    elHouseTitle.textContent = `Hunza Mart #${m.id}`;
+    elHouseSize.textContent = '22m × 15m';
+    elHouseRooms.textContent = `Staff: ${m.workers.length} / 2`;
+    elHouseRes.textContent = `Shoppers: ${m.activeShopperIds.size}`;
+    elHouseRoad.textContent = m.meta.nearestRoadSegmentId !== null ? 'Road Connected' : 'Off-road';
+    const staffLines = m.workers.map((id) => {
+      const a = hunzaNPCs.npcs.get(id);
+      return a ? `• ${a.name} (${a.job?.role}) — ${a.currentActivity}` : '';
+    });
+    elHouseRoster.textContent = staffLines.length > 0 ? staffLines.join('\n') : 'No staff assigned yet (place houses!)';
+    return;
+  }
   if (inspectedHouseId === null) {
     elHouseCard.classList.add('hidden');
     return;
@@ -344,9 +393,15 @@ function updateHouseInspector(): void {
   elHouseCard.classList.remove('hidden');
   elHouseTitle.textContent = `${spec.label} #${h.id}`;
   elHouseSize.textContent = `${spec.plotW}m × ${spec.plotD}m`;
-  elHouseRooms.textContent = `${spec.rooms} rooms · ${spec.bedCount} bed(s)`;
-  elHouseRes.textContent = `${h.residents} / ${h.capacity} residents`;
+  elHouseRooms.textContent = `${spec.rooms} rooms · Food Stock: ${h.foodStock}`;
+  elHouseRes.textContent = h.householdLabel
+    ? `${h.residents} · ${h.householdLabel}`
+    : `${h.residents} / ${h.capacity} residents`;
   elHouseRoad.textContent = h.meta.nearestRoadSegmentId !== null ? 'Connected (Driveway + Path)' : 'Off-road';
+  const residents = hunzaNPCs.getResidentsForHouse(h.id);
+  elHouseRoster.textContent = residents
+    .map((r) => `• ${r.name} (${r.job ? `Mart ${r.job.role}` : r.familyRole}) — ${r.currentActivity}`)
+    .join('\n');
 }
 
 function updateClockDisplay(): void {
@@ -396,6 +451,7 @@ function setCategory(cat: PrimaryCategory): void {
   activeCategory = cat;
   clearRoadPlacement();
   housingMgr.hidePreview();
+  marketMgr.hidePreview();
   terrain.updateBrushRing(0, 0, brushRadius, false);
 
   document.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((btn) => {
@@ -429,9 +485,13 @@ function setCategory(cat: PrimaryCategory): void {
         ? `Water: Add Glacial Spring (${waterFlowStrength.toFixed(1)}x flow) · Click terrain`
         : `Water: Remove Spring · Click near a custom spring`;
   } else if (cat === 'housing') {
-    const spec = HOUSE_TIER_SPECS[activeHouseTier];
     elRoadBanner.classList.remove('hidden');
-    elRoadBannerText.textContent = `${spec.label} (${spec.plotW}×${spec.plotD}m · ${spec.rooms} rooms) · Click to place · Q/E to rotate`;
+    if (activeHouseTier === 'supermarket') {
+      elRoadBannerText.textContent = 'Modern Hunza Mart (22×15m · solar roof, parking, 2 jobs) · Click to place · Q/E to rotate';
+    } else {
+      const spec = HOUSE_TIER_SPECS[activeHouseTier];
+      elRoadBannerText.textContent = `${spec.label} (${spec.plotW}×${spec.plotD}m · ${spec.rooms} rooms) · Click to place · Q/E to rotate`;
+    }
   } else if (cat === 'bulldoze') {
     elRoadBanner.classList.remove('hidden');
     elRoadBannerText.textContent = 'Bulldoze · Click any house, road segment, or bus stop to demolish';
@@ -536,9 +596,25 @@ document.querySelectorAll<HTMLButtonElement>('[data-water-tool]').forEach((btn) 
   });
 });
 
+function refreshBuildingPreview(pt: THREE.Vector3): void {
+  if (activeHouseTier === 'supermarket') {
+    housingMgr.hidePreview();
+    const chk = marketMgr.validatePlacement(pt.x, pt.z, houseManualYaw, houseAutoFaceRoad, (x, z, pad) =>
+      housingMgr.isPointInsideAnyHouse(x, z, pad)
+    );
+    marketMgr.updatePreview(chk);
+    elRoadBannerText.textContent = chk.valid ? chk.reason : `Blocked: ${chk.reason}`;
+  } else {
+    marketMgr.hidePreview();
+    const chk = housingMgr.validatePlacement(activeHouseTier, pt.x, pt.z, houseManualYaw, houseAutoFaceRoad);
+    housingMgr.updatePreview(activeHouseTier, chk);
+    elRoadBannerText.textContent = chk.valid ? chk.reason : `Blocked: ${chk.reason}`;
+  }
+}
+
 document.querySelectorAll<HTMLButtonElement>('[data-house-tier]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    activeHouseTier = btn.dataset.houseTier as HouseTier;
+    activeHouseTier = btn.dataset.houseTier as PlaceableOption;
     document.querySelectorAll<HTMLButtonElement>('[data-house-tier]').forEach((b) => {
       b.classList.toggle('active', b === btn);
     });
@@ -553,20 +629,15 @@ btnHouseAutoFace.addEventListener('click', () => {
 });
 btnHouseRotL.addEventListener('click', () => {
   houseManualYaw += Math.PI / 8;
-  if (activeCategory === 'housing' && lastHitWorld) {
-    const chk = housingMgr.validatePlacement(activeHouseTier, lastHitWorld.x, lastHitWorld.z, houseManualYaw, houseAutoFaceRoad);
-    housingMgr.updatePreview(activeHouseTier, chk);
-  }
+  if (activeCategory === 'housing' && lastHitWorld) refreshBuildingPreview(lastHitWorld);
 });
 btnHouseRotR.addEventListener('click', () => {
   houseManualYaw -= Math.PI / 8;
-  if (activeCategory === 'housing' && lastHitWorld) {
-    const chk = housingMgr.validatePlacement(activeHouseTier, lastHitWorld.x, lastHitWorld.z, houseManualYaw, houseAutoFaceRoad);
-    housingMgr.updatePreview(activeHouseTier, chk);
-  }
+  if (activeCategory === 'housing' && lastHitWorld) refreshBuildingPreview(lastHitWorld);
 });
 btnHouseClose.addEventListener('click', () => {
-  inspectedHouseId = null;
+  inspectedHouseId = housingMgr.toggleClickedHouse(null);
+  inspectedMarketId = marketMgr.toggleClickedMarket(null);
   updateHouseInspector();
 });
 
@@ -695,10 +766,23 @@ canvas.addEventListener('pointerdown', (ev) => {
   // Inspect mode: click any Hunza house (opens cutaway!), walking pedestrian, or Map Tile!
   if (activeCategory === 'inspect') {
     setRayFromEvent(ev);
+    const marketHits = raycaster.intersectObject(marketMgr.marketsGroup, true);
+    const hitMarket = marketHits.find((h) => h.object.userData?.marketId !== undefined);
+    if (hitMarket) {
+      const mId = hitMarket.object.userData.marketId as number;
+      inspectedMarketId = marketMgr.toggleClickedMarket(mId, camera.position);
+      inspectedHouseId = housingMgr.toggleClickedHouse(null);
+      selectedCitizenId = null;
+      updateCitizenInspector();
+      updateHouseInspector();
+      return;
+    }
     const houseHits = raycaster.intersectObject(housingMgr.housesGroup, true);
     const hitHouse = houseHits.find((h) => h.object.userData?.houseId !== undefined);
     if (hitHouse) {
-      inspectedHouseId = hitHouse.object.userData.houseId as number;
+      const hitId = hitHouse.object.userData.houseId as number;
+      inspectedHouseId = housingMgr.toggleClickedHouse(hitId, camera.position);
+      inspectedMarketId = marketMgr.toggleClickedMarket(null);
       selectedCitizenId = null;
       updateCitizenInspector();
       updateHouseInspector();
@@ -708,10 +792,16 @@ canvas.addEventListener('pointerdown', (ev) => {
     const hitCit = citHits.find((h) => h.object.userData?.citizenId !== undefined);
     if (hitCit) {
       selectedCitizenId = hitCit.object.userData.citizenId as number;
-      inspectedHouseId = null;
+      inspectedHouseId = housingMgr.toggleClickedHouse(null);
       updateHouseInspector();
       updateCitizenInspector();
       return;
+    }
+    // Clicking empty ground clears any clicked house/market cutaway override so roofs close cleanly
+    if (inspectedHouseId !== null || inspectedMarketId !== null) {
+      inspectedHouseId = housingMgr.toggleClickedHouse(null);
+      inspectedMarketId = marketMgr.toggleClickedMarket(null);
+      updateHouseInspector();
     }
     if (terrain.isTileOverlayVisible()) {
       const pt = raycastTerrain(ev);
@@ -729,14 +819,22 @@ canvas.addEventListener('pointerdown', (ev) => {
   lastHitWorld = pt;
 
   if (activeCategory === 'bulldoze') {
-    const removedHouse = housingMgr.bulldozeAt(pt.x, pt.z);
+    const removedMarketId = marketMgr.bulldozeAt(pt.x, pt.z);
+    if (removedMarketId !== null) hunzaNPCs.clearJobsForSupermarket(removedMarketId);
+    const removedHouseId = removedMarketId === null ? housingMgr.bulldozeAt(pt.x, pt.z) : null;
+    const removedHouse = removedHouseId !== null || removedMarketId !== null;
+    if (removedHouseId !== null) hunzaNPCs.removeHouseholdForHouse(removedHouseId);
     const removedRoad = !removedHouse && roadNet.bulldozeSegmentAt(pt.x, pt.z);
     const removedBldg = !removedHouse && !removedRoad && zoneMgr.bulldozeAt(pt.x, pt.z);
     if (removedRoad) {
       roadRenderer.rebuildAll();
+    } else if (removedHouse) {
+      roadRenderer.rebuildZoneGridMesh();
     }
     if (removedHouse || removedRoad || removedBldg) {
+      hunzaNPCs.assignSupermarketJobs(housingMgr.houses, marketMgr.markets);
       terrain.rebuildForests();
+      roadRenderer.rebuildZoneGridMesh();
       updateHeaderStats();
       updateHouseInspector();
     }
@@ -744,6 +842,22 @@ canvas.addEventListener('pointerdown', (ev) => {
   }
 
   if (activeCategory === 'housing') {
+    if (activeHouseTier === 'supermarket') {
+      const check = marketMgr.validatePlacement(pt.x, pt.z, houseManualYaw, houseAutoFaceRoad, (x, z, pad) =>
+        housingMgr.isPointInsideAnyHouse(x, z, pad)
+      );
+      const placedM = marketMgr.placeSupermarket(check);
+      if (placedM) {
+        hunzaNPCs.assignSupermarketJobs(housingMgr.houses, marketMgr.markets);
+        terrain.rebuildForests();
+        roadRenderer.rebuildZoneGridMesh();
+        updateHeaderStats();
+        elRoadBannerText.textContent = `Placed Hunza Mart #${placedM.id} (${placedM.workers.length}/2 staff assigned) — zoom in to inspect!`;
+      } else {
+        elRoadBannerText.textContent = `Blocked: ${check.reason}`;
+      }
+      return;
+    }
     const check = housingMgr.validatePlacement(
       activeHouseTier,
       pt.x,
@@ -753,12 +867,15 @@ canvas.addEventListener('pointerdown', (ev) => {
     );
     const placed = housingMgr.placeHouse(activeHouseTier, check);
     if (placed) {
+      hunzaNPCs.spawnHouseholdForHouse(placed);
+      hunzaNPCs.assignSupermarketJobs(housingMgr.houses, marketMgr.markets);
       undoStack.push({ kind: 'house' });
       redoStack.length = 0;
       updateUndoRedoButtons();
       terrain.rebuildForests();
+      roadRenderer.rebuildZoneGridMesh();
       updateHeaderStats();
-      elRoadBannerText.textContent = `Placed ${HOUSE_TIER_SPECS[activeHouseTier].label} #${placed.id} — zoom in (<35m) to inspect interior!`;
+      elRoadBannerText.textContent = `Placed ${HOUSE_TIER_SPECS[activeHouseTier].label} #${placed.id} (${placed.householdLabel}) — zoom in to inspect!`;
     } else {
       elRoadBannerText.textContent = `Blocked: ${check.reason}`;
     }
@@ -805,15 +922,7 @@ canvas.addEventListener('pointermove', (ev) => {
   }
 
   if (activeCategory === 'housing') {
-    const check = housingMgr.validatePlacement(
-      activeHouseTier,
-      pt.x,
-      pt.z,
-      houseManualYaw,
-      houseAutoFaceRoad
-    );
-    housingMgr.updatePreview(activeHouseTier, check);
-    elRoadBannerText.textContent = check.valid ? check.reason : `Blocked: ${check.reason}`;
+    refreshBuildingPreview(pt);
     return;
   }
 
@@ -947,23 +1056,28 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
   if (ev.repeat) return;
-  if (k === 'escape') setCategory('inspect');
-  else if (k === 'r') setCategory('roads');
+  if (k === 'escape') {
+    inspectedHouseId = housingMgr.toggleClickedHouse(null);
+    inspectedMarketId = marketMgr.toggleClickedMarket(null);
+    updateHouseInspector();
+    setCategory('inspect');
+  } else if (k === 'r') setCategory('roads');
   else if (k === 't') setCategory('terrain');
   else if (k === 'h') setCategory('housing');
   else if (k === 'b') setCategory('bulldoze');
-  else if (activeCategory === 'housing' && k === 'q') {
+  else if (activeCategory === 'housing' && (k === '1' || k === '2' || k === '3' || k === '4' || k === '5' || k === '6')) {
+    activeHouseTier =
+      k === '1' ? 'small' : k === '2' ? 'medium' : k === '3' ? 'large' : k === '4' ? 'traditional' : k === '5' ? 'modern_villa' : 'supermarket';
+    document.querySelectorAll<HTMLButtonElement>('[data-house-tier]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.houseTier === activeHouseTier);
+    });
+    if (lastHitWorld) refreshBuildingPreview(lastHitWorld);
+  } else if (activeCategory === 'housing' && k === 'q') {
     houseManualYaw += Math.PI / 8;
-    if (lastHitWorld) {
-      const chk = housingMgr.validatePlacement(activeHouseTier, lastHitWorld.x, lastHitWorld.z, houseManualYaw, houseAutoFaceRoad);
-      housingMgr.updatePreview(activeHouseTier, chk);
-    }
+    if (lastHitWorld) refreshBuildingPreview(lastHitWorld);
   } else if (activeCategory === 'housing' && k === 'e') {
     houseManualYaw -= Math.PI / 8;
-    if (lastHitWorld) {
-      const chk = housingMgr.validatePlacement(activeHouseTier, lastHitWorld.x, lastHitWorld.z, houseManualYaw, houseAutoFaceRoad);
-      housingMgr.updatePreview(activeHouseTier, chk);
-    }
+    if (lastHitWorld) refreshBuildingPreview(lastHitWorld);
   } else if (k === ' ') {
     ev.preventDefault();
     setSimSpeed(simSpeed === 0 ? 1 : 0);
@@ -999,13 +1113,18 @@ function updateSunlight(): void {
   const elev = Math.sin(sunAngle);
   const dayT = THREE.MathUtils.clamp((elev + 0.14) / 0.72, 0, 1);
   const twilightT = Math.exp(-Math.pow((elev - 0.04) / 0.2, 2));
+  const nightF = computeNightFactor(timeOfDay);
 
   skyColor.copy(cNightSky).lerp(cDaySky, dayT).lerp(cSunsetSky, twilightT * 0.6);
   fog.color.copy(skyColor);
 
   sunLight.position.set(Math.cos(sunAngle) * 115, Math.max(18, elev * 105 + 18), 52);
-  sunLight.intensity = THREE.MathUtils.lerp(0.35, 1.9, dayT);
-  hemiLight.intensity = THREE.MathUtils.lerp(0.28, 0.95, dayT);
+  sunLight.intensity = THREE.MathUtils.lerp(0.05, 1.9, dayT);
+  // Cool silver-blue alpine moonlight (#6A8FC4) & cool alpine HemisphereLight so stone & slate stay crisp at night!
+  moonLight.intensity = nightF * 0.42;
+  hemiLight.color.copy(hemiDaySky).lerp(hemiNightSky, nightF);
+  hemiLight.groundColor.copy(hemiDayGnd).lerp(hemiNightGnd, nightF);
+  hemiLight.intensity = THREE.MathUtils.lerp(0.95, 0.45, nightF);
 }
 
 updateUndoRedoButtons();
@@ -1050,10 +1169,18 @@ function animate(): void {
     terrain.syncTerrainGeometry();
   }
 
-  // 4. Hunza House Zoom Cutaway & LOD Controller (always active even while paused!)
-  housingMgr.update(dt, camera.position, inspectedHouseId);
+  // 4. Hunza House & Supermarket Zoom Cutaway, Hysteresis, Auto-Clear, Hinged Doors & Night Lighting
+  const npcPts = hunzaNPCs.getWorldPositions();
+  if (housingMgr.update(dt, camera.position, timeOfDay, npcPts)) {
+    inspectedHouseId = null;
+    updateHouseInspector();
+  }
+  if (marketMgr.update(dt, camera.position, timeOfDay, npcPts)) {
+    inspectedMarketId = null;
+    updateHouseInspector();
+  }
 
-  // 5. Building Growth, Signals, Citizen Agents & Kinematic Traffic
+  // 5. Building Growth, Signals, Citizen Agents, Hunza Economy & Kinematic Traffic
   if (simDt > 0) {
     const newlyGrown = zoneMgr.update(simDt);
     if (newlyGrown.length > 0) {
@@ -1064,6 +1191,10 @@ function animate(): void {
     roadRenderer.updateSignalLights();
 
     citizenSys.update(simDt, elapsed, timeOfDay, (req) => trafficMgr.spawnCommuterCar(req));
+    // Calibrated live game clock: at 1x speed, 1 in-game hour = 24 real seconds (full day = 9.6 min)
+    timeOfDay = (timeOfDay + simDt / 24.0) % 24;
+    updateClockDisplay();
+    hunzaNPCs.update(simDt, timeOfDay, housingMgr.houses, marketMgr.markets);
     trafficMgr.update(simDt, citizenSys.getJaywalkers(), (busId, stopId) =>
       citizenSys.handleBusAtStop(busId, stopId)
     );
@@ -1074,6 +1205,7 @@ function animate(): void {
     statsAccum = 0;
     updateHeaderStats();
     updateCitizenInspector();
+    if (inspectedHouseId !== null || inspectedMarketId !== null) updateHouseInspector();
   }
 
   // 5. Sunlight & WASD Camera Panning

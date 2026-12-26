@@ -189,30 +189,85 @@ export class RoadRenderer {
     capEnds = false
   ): THREE.Mesh {
     const subLen = Math.max(0.4, seg.length * (tEnd - tStart));
-    const steps = Math.max(4, Math.ceil(subLen / 1.2));
+    const steps = Math.max(6, Math.ceil(subLen / 1.1));
     const positions: number[] = [];
     const indices: number[] = [];
 
+    // Pre-sample centerline & tangents so we can detect tight bends and clamp inner edge miter offsets
+    const pts: Array<{ x: number; y: number; z: number; fx: number; fz: number; rx: number; rz: number }> = [];
     for (let i = 0; i <= steps; i++) {
       const t = tStart + (tEnd - tStart) * (i / steps);
       const p = evalCubicBezier(seg.p0, seg.p1, seg.p2, seg.p3, t);
       const tan = evalCubicBezierTangent(seg.p0, seg.p1, seg.p2, seg.p3, t);
       const tl = Math.hypot(tan.x, tan.z) || 1;
-      const rx = -tan.z / tl;
-      const rz = tan.x / tl;
+      const fx = tan.x / tl;
+      const fz = tan.z / tl;
+      pts.push({ x: p.x, y: p.y, z: p.z, fx, fz, rx: -fz, rz: fx });
+    }
 
-      const lx = p.x + rx * offsetL;
-      const lz = p.z + rz * offsetL;
-      const rvx = p.x + rx * offsetR;
-      const rvz = p.z + rz * offsetR;
+    let prevLx = 0;
+    let prevLz = 0;
+    let prevRx = 0;
+    let prevRz = 0;
+
+    for (let i = 0; i <= steps; i++) {
+      const cur = pts[i];
+      let effL = offsetL;
+      let effR = offsetR;
+
+      // Detect sharp curvature & clamp inner edge offset so sidewalk/asphalt never folds across centerline!
+      if (i > 0 && i < steps) {
+        const prev = pts[i - 1];
+        const next = pts[i + 1];
+        const ds = Math.hypot(next.x - prev.x, next.z - prev.z) * 0.5;
+        const cross = prev.fx * next.fz - prev.fz * next.fx; // >0 turns right (+r), <0 turns left (-r)
+        const dot = Math.max(-1, Math.min(1, prev.fx * next.fx + prev.fz * next.fz));
+        const dTheta = Math.acos(dot);
+        if (dTheta > 0.04 && ds > 0.05) {
+          const radius = ds / dTheta;
+          const maxInner = Math.max(0.25, radius * 0.82);
+          if (cross > 0) {
+            // Right (+r) is inside of turn
+            if (effR > maxInner) effR = maxInner;
+            if (effL > maxInner) effL = Math.min(effR - 0.05, maxInner);
+          } else {
+            // Left (-r) is inside of turn
+            if (effL < -maxInner) effL = -maxInner;
+            if (effR < -maxInner) effR = Math.max(effL + 0.05, -maxInner);
+          }
+        }
+      }
+
+      let lx = cur.x + cur.rx * effL;
+      let lz = cur.z + cur.rz * effL;
+      let rvx = cur.x + cur.rx * effR;
+      let rvz = cur.z + cur.rz * effR;
+
+      // Enforce forward monotonicity on both edges to guarantee zero inverted/folded triangles
+      if (i > 0) {
+        const dL = (lx - prevLx) * cur.fx + (lz - prevLz) * cur.fz;
+        if (dL < 0.04) {
+          lx = prevLx + cur.fx * 0.04;
+          lz = prevLz + cur.fz * 0.04;
+        }
+        const dR = (rvx - prevRx) * cur.fx + (rvz - prevRz) * cur.fz;
+        if (dR < 0.04) {
+          rvx = prevRx + cur.fx * 0.04;
+          rvz = prevRz + cur.fz * 0.04;
+        }
+      }
+      prevLx = lx;
+      prevLz = lz;
+      prevRx = rvx;
+      prevRz = rvz;
 
       // Ground roads stay level across their full width at max(splineY, terrain) so hillsides NEVER slice over asphalt!
       const ly = seg.isBridge
-        ? p.y + yOffset
-        : Math.max(p.y, this.world.getInterpolatedHeight(lx, lz)) + yOffset;
+        ? cur.y + yOffset
+        : Math.max(cur.y, this.world.getInterpolatedHeight(lx, lz)) + yOffset;
       const ry = seg.isBridge
-        ? p.y + yOffset
-        : Math.max(p.y, this.world.getInterpolatedHeight(rvx, rvz)) + yOffset;
+        ? cur.y + yOffset
+        : Math.max(cur.y, this.world.getInterpolatedHeight(rvx, rvz)) + yOffset;
 
       positions.push(lx, ly, lz, rvx, ry, rvz);
 
@@ -684,12 +739,20 @@ export class RoadRenderer {
     this.rebuildZoneGridMesh();
   }
 
-  private rebuildZoneGridMesh(): void {
+  private zoningClearFn: ((wx: number, wz: number) => boolean) | null = null;
+
+  setZoningClearanceCheck(fn: (wx: number, wz: number) => boolean): void {
+    this.zoningClearFn = fn;
+  }
+
+  rebuildZoneGridMesh(): void {
+    this.clearGroup(this.zoneGridGroup, false);
     const cells = this.network.zoneCells;
     if (cells.length === 0) return;
 
     const linePositions: number[] = [];
     for (const cell of cells) {
+      if (this.zoningClearFn && this.zoningClearFn(cell.cx, cell.cz)) continue;
       const hs = cell.size * 0.46;
       const cos = Math.cos(cell.yaw);
       const sin = Math.sin(cell.yaw);

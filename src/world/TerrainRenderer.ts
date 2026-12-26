@@ -95,18 +95,35 @@ export class TerrainRenderer {
     this.terrainMesh.castShadow = true;
     this.group.add(this.terrainMesh);
 
-    // 2. REAL-TIME DYNAMIC 3D GLACIAL WATER MESH
+    // 2. REAL-TIME DYNAMIC 3D GLACIAL WATER MESH (with smooth feathered shoreline alpha fade!)
     this.waterGeom = new THREE.PlaneGeometry(grid.worldSize, grid.worldSize, N - 1, N - 1);
     this.waterGeom.rotateX(-Math.PI / 2);
     this.waterGeom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(grid.count * 3), 3));
+    this.waterGeom.setAttribute('aWaterDepth', new THREE.BufferAttribute(new Float32Array(grid.count), 1));
 
     const waterMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.14,
       metalness: 0.28,
       transparent: true,
-      opacity: 0.86
+      opacity: 0.92,
+      depthWrite: false
     });
+    waterMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\nattribute float aWaterDepth;\nvarying float vWDepth;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWDepth = aWaterDepth;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying float vWDepth;`)
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          // Smooth depth-based shoreline feathering over pebbled riverbed (#7E786C) to eliminate sawtooth edges
+          float shoreBlend = smoothstep(0.05, 0.55, vWDepth);
+          diffuseColor.rgb = mix(vec3(0.494, 0.471, 0.424), diffuseColor.rgb, shoreBlend);
+          diffuseColor.a = smoothstep(0.05, 0.85, vWDepth) * 0.92;`
+        );
+    };
     this.waterMesh = new THREE.Mesh(this.waterGeom, waterMat);
     this.waterMesh.receiveShadow = true;
     this.group.add(this.waterMesh);
@@ -262,13 +279,15 @@ export class TerrainRenderer {
   syncWaterGeometry(elapsed: number): void {
     const pos = this.waterGeom.attributes.position as THREE.BufferAttribute;
     const col = this.waterGeom.attributes.color as THREE.BufferAttribute;
+    const dAttr = this.waterGeom.attributes.aWaterDepth as THREE.BufferAttribute;
     const g = this.grid;
 
     for (let i = 0; i < g.count; i++) {
       const d = g.waterDepth[i];
+      dAttr.setX(i, d);
       if (d < 0.025) {
-        // Hide dry water mesh cleanly beneath terrain
-        pos.setY(i, g.height[i] - 0.55);
+        // Keep dry shoreline neighbors just below terrain so feathered triangles blend cleanly without sawtooth spikes
+        pos.setY(i, g.height[i] - 0.12);
         col.setXYZ(i, this.cShallowWater.r, this.cShallowWater.g, this.cShallowWater.b);
       } else {
         const spd = Math.hypot(g.velX[i], g.velZ[i]);
@@ -287,6 +306,7 @@ export class TerrainRenderer {
     }
     pos.needsUpdate = true;
     col.needsUpdate = true;
+    dAttr.needsUpdate = true;
     this.waterGeom.computeVertexNormals();
   }
 
